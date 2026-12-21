@@ -4,6 +4,7 @@ import android.text.format.Formatter
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -22,17 +26,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.andresfelipe077.droidsweep.R
 import io.github.andresfelipe077.droidsweep.core.AppData
 import io.github.andresfelipe077.droidsweep.core.AppLabels
+import io.github.andresfelipe077.droidsweep.core.ConnectivityReport
 import io.github.andresfelipe077.droidsweep.ui.DATA_DAYS
 import io.github.andresfelipe077.droidsweep.ui.UiState
 
@@ -52,6 +59,7 @@ fun DataScreen(
     labels: AppLabels,
     onLoad: () -> Unit,
     onBlock: (String, Boolean) -> Unit,
+    net: NetActions,
     modifier: Modifier = Modifier,
 ) {
     val idle = state.busy == null
@@ -69,6 +77,7 @@ fun DataScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        state.connectivity?.let { report -> item { ConnectivityCard(report, idle, net) } }
         if (state.data != null) {
             item {
                 SectionCard(
@@ -133,5 +142,94 @@ fun DataScreen(
                 }
             }
         }
+    }
+}
+
+/** Callbacks of the connectivity card. */
+class NetActions(
+    val onRefresh: () -> Unit,
+    val onResetRadio: () -> Unit,
+    val onLteOnly: (slot: Int, on: Boolean) -> Unit,
+    val onMobileData: (Boolean) -> Unit,
+    val onTest: () -> Unit,
+)
+
+@Composable
+private fun ConnectivityCard(report: ConnectivityReport, idle: Boolean, net: NetActions) {
+    var confirmSlot by remember { mutableStateOf<Int?>(null) }
+    SectionCard("📡 " + stringResource(R.string.net_title), description = stringResource(R.string.net_desc)) {
+        val yes = stringResource(R.string.net_yes)
+        val no = stringResource(R.string.net_no)
+        report.sims.forEach { sim ->
+            HorizontalDivider()
+            Text(
+                stringResource(R.string.net_sim, sim.slot + 1, sim.carrier) +
+                    if (sim.dataSim) " · " + stringResource(R.string.net_data_sim) else "",
+                fontWeight = FontWeight.Medium,
+            )
+            val small = MaterialTheme.typography.bodySmall
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                stringResource(R.string.net_voice, if (sim.voiceRegistered) sim.voiceTech else stringResource(R.string.net_no_service)) +
+                    " · " + stringResource(R.string.net_data, if (sim.dataRegistered) sim.dataTech else stringResource(R.string.net_not_registered)),
+                style = small,
+                color = muted,
+            )
+            Text(
+                stringResource(
+                    R.string.net_signal,
+                    sim.signalDbm?.let { "$it dBm ${sim.signalTech}" } ?: "?",
+                    if (sim.lteSeen) yes else no,
+                ) + " · " + stringResource(
+                    when {
+                        sim.lteOnly -> R.string.net_mode_lte_only
+                        sim.lteAllowed -> R.string.net_mode_lte_preferred
+                        else -> R.string.net_mode_no_lte
+                    },
+                ),
+                style = small,
+                color = if (sim.lteSeen) muted else MaterialTheme.colorScheme.error,
+            )
+            TextButton(
+                onClick = { if (sim.lteOnly) net.onLteOnly(sim.slot, false) else confirmSlot = sim.slot },
+                enabled = idle,
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Text(stringResource(if (sim.lteOnly) R.string.net_lte_preferred else R.string.net_lte_only))
+            }
+        }
+        HorizontalDivider()
+        Text(
+            stringResource(
+                R.string.net_apn,
+                stringResource(if (report.mobileDataOn) R.string.net_on else R.string.net_off),
+                report.apn ?: "—",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        report.findings.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = net.onResetRadio, enabled = idle) { Text(stringResource(R.string.net_reset)) }
+            OutlinedButton(onClick = { net.onMobileData(!report.mobileDataOn) }, enabled = idle) {
+                Text(stringResource(if (report.mobileDataOn) R.string.net_data_off else R.string.net_data_on))
+            }
+            OutlinedButton(onClick = net.onTest, enabled = idle) { Text(stringResource(R.string.net_test)) }
+            OutlinedButton(onClick = net.onRefresh, enabled = idle) { Text(stringResource(R.string.refresh)) }
+        }
+    }
+
+    confirmSlot?.let { slot ->
+        AlertDialog(
+            onDismissRequest = { confirmSlot = null },
+            title = { Text(stringResource(R.string.net_lte_confirm_title, slot + 1)) },
+            text = { Text(stringResource(R.string.net_lte_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSlot = null
+                    net.onLteOnly(slot, true)
+                }) { Text(stringResource(R.string.net_lte_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmSlot = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

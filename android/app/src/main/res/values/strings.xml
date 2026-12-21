@@ -58,6 +58,41 @@
     <string name="anim_fast">0.5×</string>
     <string name="anim_normal">Normal</string>
 
+    <!-- Connectivity -->
+    <string name="net_title">Conectividad móvil</string>
+    <string name="net_desc">Si tu teléfono se queda en H/H+ sin internet aunque tengas datos, aquí ves por qué y puedes probar soluciones.</string>
+    <string name="net_sim">SIM %1$d · %2$s</string>
+    <string name="net_data_sim">datos</string>
+    <string name="net_voice">Llamadas: %1$s</string>
+    <string name="net_data">Datos: %1$s</string>
+    <string name="net_not_registered">no registrados</string>
+    <string name="net_no_service">sin servicio</string>
+    <string name="net_signal">Señal: %1$s · 4G visible: %2$s</string>
+    <string name="net_yes">sí</string>
+    <string name="net_no">no</string>
+    <string name="net_mode_lte_only">Modo: solo 4G</string>
+    <string name="net_mode_lte_preferred">Modo: 4G preferido</string>
+    <string name="net_mode_no_lte">Modo: sin 4G</string>
+    <string name="net_apn">Datos móviles: %1$s · APN: %2$s</string>
+    <string name="net_on">encendidos</string>
+    <string name="net_off">apagados</string>
+    <string name="net_reset">Reiniciar radio</string>
+    <string name="net_lte_only">Probar solo 4G</string>
+    <string name="net_lte_preferred">Volver a 4G preferido</string>
+    <string name="net_data_on">Encender datos</string>
+    <string name="net_data_off">Apagar datos</string>
+    <string name="net_test">Probar internet</string>
+    <string name="net_lte_confirm_title">¿Probar solo 4G en la SIM %1$d?</string>
+    <string name="net_lte_confirm_text">El teléfono buscará únicamente antenas 4G. Si donde estás no hay 4G, esa SIM se quedará sin señal (tampoco llamadas) hasta que toques \"Volver a 4G preferido\". Pruébalo en un lugar abierto de la ciudad.</string>
+    <string name="net_lte_confirm">Probar</string>
+    <string name="busy_network">Cambiando la red…</string>
+    <string name="result_radio_reset">Radio reiniciada</string>
+    <string name="result_lte_only">Solo 4G activado: mira si aparece \"4G\" en la barra de estado</string>
+    <string name="result_lte_preferred">Vuelto a 4G preferido</string>
+    <string name="result_no_mobile_connection">No hay conexión de datos móviles activa</string>
+    <string name="result_internet_ok">Hay internet por datos móviles ✔</string>
+    <string name="result_internet_fail">Conectado a la red de datos, pero sin internet</string>
+
     <!-- Data -->
     <string name="tab_data">Datos</string>
     <string name="data_title">Datos de los últimos %1$d días</string>

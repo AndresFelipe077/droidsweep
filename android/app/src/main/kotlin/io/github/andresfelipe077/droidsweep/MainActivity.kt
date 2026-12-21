@@ -39,6 +39,7 @@ import io.github.andresfelipe077.droidsweep.ui.screens.BatteryScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.DataScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.FilesScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.HomeScreen
+import io.github.andresfelipe077.droidsweep.ui.screens.NetActions
 import io.github.andresfelipe077.droidsweep.ui.screens.SetupScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.StorageActions
 import io.github.andresfelipe077.droidsweep.ui.theme.DroidsweepTheme
@@ -148,6 +149,15 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         labels = viewModel.labels,
                         onLoad = viewModel::loadData,
                         onBlock = viewModel::setBackgroundDataBlocked,
+                        net = remember(viewModel) {
+                            NetActions(
+                                onRefresh = viewModel::refreshConnectivity,
+                                onResetRadio = viewModel::resetRadio,
+                                onLteOnly = viewModel::setLteOnly,
+                                onMobileData = viewModel::setMobileData,
+                                onTest = viewModel::testMobileInternet,
+                            )
+                        },
                     )
                     Tab.APPS -> AppsScreen(
                         state = state,

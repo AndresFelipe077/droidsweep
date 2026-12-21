@@ -210,6 +210,61 @@ data class AppData(
     }
 }
 
+data class SimStatus(
+    val slot: Int,
+    val carrier: String,
+    val dataSim: Boolean,
+    val voiceRegistered: Boolean,
+    val dataRegistered: Boolean,
+    val voiceTech: String,
+    val dataTech: String,
+    val signalDbm: Int?,
+    val signalTech: String,
+    val lteSeen: Boolean,
+    val allowedTypes: Long,
+    val lteAllowed: Boolean,
+    val lteOnly: Boolean,
+)
+
+data class ConnectivityReport(
+    val sims: List<SimStatus>,
+    val mobileDataOn: Boolean,
+    val airplaneMode: Boolean,
+    val apnName: String?,
+    val apn: String?,
+    val findings: List<String>,
+) {
+    companion object {
+        fun fromJson(json: String): ConnectivityReport = JSONObject(json).run {
+            val apnObj = optJSONObject("apn")
+            ConnectivityReport(
+                sims = getJSONArray("sims").objects().map {
+                    SimStatus(
+                        slot = it.getInt("slot"),
+                        carrier = it.getString("carrier"),
+                        dataSim = it.getBoolean("dataSim"),
+                        voiceRegistered = it.getBoolean("voiceRegistered"),
+                        dataRegistered = it.getBoolean("dataRegistered"),
+                        voiceTech = it.getString("voiceTech"),
+                        dataTech = it.getString("dataTech"),
+                        signalDbm = it.optIntOrNull("signalDbm"),
+                        signalTech = it.getString("signalTech"),
+                        lteSeen = it.getBoolean("lteSeen"),
+                        allowedTypes = it.getLong("allowedTypes"),
+                        lteAllowed = it.getBoolean("lteAllowed"),
+                        lteOnly = it.getBoolean("lteOnly"),
+                    )
+                },
+                mobileDataOn = getBoolean("mobileDataOn"),
+                airplaneMode = getBoolean("airplaneMode"),
+                apnName = apnObj?.getString("name"),
+                apn = apnObj?.getString("apn"),
+                findings = getJSONArray("findings").let { a -> List(a.length()) { a.getString(it) } },
+            )
+        }
+    }
+}
+
 /** Private DNS setting: [mode] is `off`, `auto` or a hostname. */
 data class DnsStatus(val mode: String, val providerId: String?, val description: String) {
     companion object {

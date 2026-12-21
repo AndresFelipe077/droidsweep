@@ -7,6 +7,7 @@ use droidsweep::actions;
 use droidsweep::apps::{self, AppEntry};
 use droidsweep::battery::BatteryReport;
 use droidsweep::bloat;
+use droidsweep::connectivity::{self, friendly};
 use droidsweep::device::{self, DeviceInfo};
 use droidsweep::dns::{self, DnsMode};
 use droidsweep::format::human_kb;
@@ -44,6 +45,7 @@ Uso:
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
   droidsweep almacenamiento        medios de WhatsApp/Telegram, APKs, duplicados y apps pesadas
+  droidsweep red                   diagnóstico de datos móviles (H+ sin internet, sin 4G)
   droidsweep datos                 datos móviles por app y bloqueo en 2º plano
   droidsweep dns [proveedor|auto|anterior]  bloqueo de anuncios por DNS privado
   droidsweep shizuku               inicia Shizuku (para usar la app de droidsweep en el teléfono)
@@ -453,6 +455,110 @@ fn cmd_apps(sh: &impl Shell) {
     }
 }
 
+fn print_connectivity(r: &connectivity::Report) {
+    println!("\n{BOLD}📡 Conectividad móvil{RESET}");
+    for s in &r.sims {
+        let data = if s.is_data_sim {
+            format!(" {CYAN}[datos]{RESET}")
+        } else {
+            String::new()
+        };
+        println!("\n  SIM {} · {}{data}", s.slot + 1, s.carrier);
+        println!(
+            "    Llamadas: {}   Datos: {}",
+            if s.voice_registered {
+                format!("{GREEN}sí{RESET} ({})", friendly(&s.voice_tech))
+            } else {
+                format!("{RED}no{RESET}")
+            },
+            if s.data_registered {
+                format!("{GREEN}sí{RESET} ({})", friendly(&s.data_tech))
+            } else {
+                format!("{RED}no registrados{RESET}")
+            }
+        );
+        println!(
+            "    Señal: {}   4G visible: {}   Tipo de red: {}",
+            s.signal_dbm.map_or("?".to_string(), |d| format!(
+                "{d} dBm {}",
+                friendly(&s.signal_tech)
+            )),
+            if s.lte_seen {
+                format!("{GREEN}sí{RESET}")
+            } else {
+                format!("{RED}no{RESET}")
+            },
+            if s.lte_only() {
+                "solo 4G"
+            } else if s.lte_allowed() {
+                "4G preferido"
+            } else {
+                "sin 4G"
+            }
+        );
+    }
+    println!(
+        "\n  Datos móviles: {}   APN: {}",
+        if r.mobile_data_on {
+            "encendidos"
+        } else {
+            "apagados"
+        },
+        r.apn
+            .as_ref()
+            .map_or("ninguno".to_string(), |a| format!("{} ({})", a.name, a.apn))
+    );
+    println!("\n{BOLD}  Diagnóstico{RESET}");
+    for f in &r.findings {
+        println!("  • {f}");
+    }
+}
+
+fn cmd_connectivity(sh: &impl Shell) {
+    loop {
+        step("Revisando la red móvil…");
+        let report = connectivity::diagnose(sh);
+        print_connectivity(&report);
+        println!("\n  r) Reiniciar radio (modo avión 4 s)   4) Probar solo 4G en una SIM   n) Volver a 4G preferido");
+        println!(
+            "  d) Encender/apagar datos móviles      t) Probar internet por datos móviles   Enter) Salir"
+        );
+        let choice = ask("> ").to_lowercase();
+        let pick_slot = || -> Option<u32> {
+            let n: u32 = ask("¿Qué SIM? (1/2): ").parse().ok()?;
+            report.sims.iter().find(|s| s.slot + 1 == n).map(|s| s.slot)
+        };
+        let result = match choice.as_str() {
+            "r" => connectivity::reset_radio(sh),
+            "4" => match pick_slot() {
+                Some(slot) => {
+                    println!("{GRAY}  Si no hay 4G donde estás, esa SIM se quedará sin señal hasta que elijas \"n\".{RESET}");
+                    connectivity::set_lte_only(sh, slot, true, None)
+                }
+                None => continue,
+            },
+            "n" => match pick_slot() {
+                Some(slot) => connectivity::set_lte_only(sh, slot, false, None),
+                None => continue,
+            },
+            "d" => connectivity::set_mobile_data(sh, !report.mobile_data_on),
+            "t" => {
+                match connectivity::test_mobile_internet(sh) {
+                    None => fail("No hay conexión de datos móviles activa."),
+                    Some(true) => done("Hay internet por datos móviles."),
+                    Some(false) => fail("Conectado a la red de datos, pero sin internet."),
+                }
+                Ok(())
+            }
+            _ => return,
+        };
+        match result {
+            Ok(()) => done("Hecho. Espera unos segundos a que la red se estabilice."),
+            Err(e) => fail(&e.to_string()),
+        }
+    }
+}
+
 fn cmd_storage(sh: &impl Shell) {
     loop {
         println!("\n{BOLD}💾 Análisis de almacenamiento{RESET}");
@@ -752,6 +858,7 @@ fn interactive(sh: &AdbShell) {
         println!("  9) Archivos grandes (ver y borrar)");
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
+        println!("  n) 📡 Diagnóstico de red móvil");
         println!("  e) 💾 Análisis de almacenamiento");
         println!("  m) 📶 Datos móviles por app");
         println!("  d) 🛡️ Bloqueo de anuncios (DNS)");
@@ -776,6 +883,7 @@ fn interactive(sh: &AdbShell) {
             "9" => cmd_large_files(sh),
             "b" => cmd_battery(sh),
             "a" => cmd_apps(sh),
+            "n" => cmd_connectivity(sh),
             "e" => cmd_storage(sh),
             "m" => cmd_data(sh),
             "d" => cmd_dns(sh, None),
@@ -838,6 +946,7 @@ fn main() -> ExitCode {
         Some("shizuku") => cmd_shizuku(&sh),
         Some("datos") => cmd_data(&sh),
         Some("almacenamiento") => cmd_storage(&sh),
+        Some("red") => cmd_connectivity(&sh),
         Some("dns") => cmd_dns(&sh, args.get(1).map(String::as_str)),
         Some("info") => show_info(&sh),
         Some(other) => {

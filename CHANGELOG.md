@@ -34,6 +34,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   files and real app sizes from `dumpsys diskstats`. Deletion is limited to known media folders
   or explicit paths in shared storage, always after confirmation.
 
+- Mobile connectivity diagnosis (CLI `red`, app Data tab card): per SIM registration for calls
+  and data, radio technology, signal, whether any 4G cell is visible, allowed network types and
+  APN, with plain-language findings. Fixes: radio reset, temporary LTE-only (restores the exact
+  previous network types), mobile data toggle and an internet test over the mobile interface.
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 

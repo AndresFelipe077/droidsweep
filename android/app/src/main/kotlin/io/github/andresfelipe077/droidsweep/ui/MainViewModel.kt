@@ -14,6 +14,7 @@ import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.AppData
 import io.github.andresfelipe077.droidsweep.core.AppSize
+import io.github.andresfelipe077.droidsweep.core.ConnectivityReport
 import io.github.andresfelipe077.droidsweep.core.DuplicateGroup
 import io.github.andresfelipe077.droidsweep.core.MediaFolder
 import io.github.andresfelipe077.droidsweep.core.StoredFile
@@ -60,6 +61,7 @@ data class UiState(
     /** null = not loaded yet. */
     val apps: List<AppUsage>? = null,
     val dns: DnsStatus? = null,
+    val connectivity: ConnectivityReport? = null,
     /** Data usage in the last 30 days; null = not loaded yet. */
     val data: List<AppData>? = null,
     /** The user's own DNS before droidsweep replaced it, if different from the current one. */
@@ -241,10 +243,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadData() = run(R.string.busy_analyzing) { agent ->
+        _state.update { it.copy(connectivity = agent.connectivity()) }
         val data = agent.dataUsage(DATA_DAYS)
         data.forEach { labels.label(it.packageName) }
         _state.update { it.copy(data = data) }
         null
+    }
+
+    /** Allowed network types before "LTE only", per SIM slot, to restore them exactly. */
+    private val previousNetworkTypes = mutableMapOf<Int, Long>()
+
+    fun refreshConnectivity() = run(R.string.busy_analyzing) { agent ->
+        _state.update { it.copy(connectivity = agent.connectivity()) }
+        null
+    }
+
+    fun resetRadio() = run(R.string.busy_network) { agent ->
+        agent.resetRadio()
+        Thread.sleep(RADIO_SETTLE_MS)
+        _state.update { it.copy(connectivity = agent.connectivity()) }
+        string(R.string.result_radio_reset)
+    }
+
+    fun setLteOnly(slot: Int, on: Boolean) = run(R.string.busy_network) { agent ->
+        val sim = _state.value.connectivity?.sims?.firstOrNull { it.slot == slot }
+        if (on && sim != null && !sim.lteOnly) previousNetworkTypes[slot] = sim.allowedTypes
+        agent.setLteOnly(slot, on, if (on) null else previousNetworkTypes.remove(slot))
+        Thread.sleep(RADIO_SETTLE_MS)
+        _state.update { it.copy(connectivity = agent.connectivity()) }
+        string(if (on) R.string.result_lte_only else R.string.result_lte_preferred)
+    }
+
+    fun setMobileData(on: Boolean) = run(R.string.busy_network) { agent ->
+        agent.setMobileData(on)
+        Thread.sleep(RADIO_SETTLE_MS)
+        _state.update { it.copy(connectivity = agent.connectivity()) }
+        null
+    }
+
+    fun testMobileInternet() = run(R.string.busy_network) { agent ->
+        string(
+            when (agent.testMobileInternet()) {
+                null -> R.string.result_no_mobile_connection
+                true -> R.string.result_internet_ok
+                false -> R.string.result_internet_fail
+            },
+        )
     }
 
     fun setBackgroundDataBlocked(packageName: String, blocked: Boolean) = run(R.string.busy_working) { agent ->
@@ -335,3 +379,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Period shown in the Data tab. */
 const val DATA_DAYS = 30
+
+/** Time for the modem to register again after a change. */
+private const val RADIO_SETTLE_MS = 8_000L

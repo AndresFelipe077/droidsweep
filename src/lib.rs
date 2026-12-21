@@ -16,6 +16,7 @@ pub mod actions;
 pub mod apps;
 pub mod battery;
 pub mod bloat;
+pub mod connectivity;
 pub mod device;
 pub mod dns;
 pub mod error;

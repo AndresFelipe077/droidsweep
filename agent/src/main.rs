@@ -13,6 +13,7 @@ use droidsweep::actions;
 use droidsweep::apps;
 use droidsweep::battery::BatteryReport;
 use droidsweep::bloat::{self, Category};
+use droidsweep::connectivity;
 use droidsweep::device::{self, DeviceInfo};
 use droidsweep::dns::{self, DnsMode};
 use droidsweep::network;
@@ -21,7 +22,7 @@ use droidsweep::storage::{self, StoredFile};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
 anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
-freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|media DAYS|media-clean PATH DAYS|apks|dups|delete PATH…|app-sizes|version>";
+freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|media DAYS|media-clean PATH DAYS|apks|dups|delete PATH…|app-sizes|net|net-reset|net-lte SLOT on/off [PREV]|net-data on/off|net-test|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -120,6 +121,44 @@ fn large_files(sh: &impl Shell, min_mb: u64) -> String {
 
 fn opt_num<T: std::fmt::Display>(v: Option<T>) -> String {
     v.map_or("null".to_string(), |v| v.to_string())
+}
+
+fn connectivity_json(sh: &impl Shell) -> String {
+    let r = connectivity::diagnose(sh);
+    let sims: Vec<String> = r
+        .sims
+        .iter()
+        .map(|s| {
+            format!(
+                "{{\"slot\":{},\"carrier\":{},\"dataSim\":{},\"voiceRegistered\":{},\"dataRegistered\":{},\"voiceTech\":{},\"dataTech\":{},\"signalDbm\":{},\"signalTech\":{},\"lteSeen\":{},\"allowedTypes\":{},\"lteAllowed\":{},\"lteOnly\":{}}}",
+                s.slot,
+                json_str(&s.carrier),
+                s.is_data_sim,
+                s.voice_registered,
+                s.data_registered,
+                json_str(&connectivity::friendly(&s.voice_tech)),
+                json_str(&connectivity::friendly(&s.data_tech)),
+                s.signal_dbm.map_or("null".to_string(), |d| d.to_string()),
+                json_str(&connectivity::friendly(&s.signal_tech)),
+                s.lte_seen,
+                s.allowed_types,
+                s.lte_allowed(),
+                s.lte_only()
+            )
+        })
+        .collect();
+    let apn = r.apn.as_ref().map_or("null".to_string(), |a| {
+        format!("{{\"name\":{},\"apn\":{}}}", json_str(&a.name), json_str(&a.apn))
+    });
+    let findings: Vec<String> = r.findings.iter().map(|f| json_str(f)).collect();
+    format!(
+        "{{\"sims\":[{}],\"mobileDataOn\":{},\"airplaneMode\":{},\"apn\":{},\"findings\":[{}]}}",
+        sims.join(","),
+        r.mobile_data_on,
+        r.airplane_mode,
+        apn,
+        findings.join(",")
+    )
 }
 
 fn file_json(f: &StoredFile) -> String {
@@ -328,6 +367,21 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
             }
         }
         ["app-sizes"] => ok(app_sizes_json(sh)),
+        ["net"] => ok(connectivity_json(sh)),
+        ["net-reset"] => from_result(connectivity::reset_radio(sh)),
+        ["net-lte", slot, state @ ("on" | "off"), rest @ ..] => match slot.parse::<u32>() {
+            Ok(slot) => {
+                let previous = rest.first().and_then(|p| p.parse().ok());
+                from_result(connectivity::set_lte_only(sh, slot, *state == "on", previous))
+            }
+            Err(_) => err(USAGE),
+        },
+        ["net-data", state @ ("on" | "off")] => {
+            from_result(connectivity::set_mobile_data(sh, *state == "on"))
+        }
+        ["net-test"] => {
+            ok(connectivity::test_mobile_internet(sh).map_or("null".to_string(), |b| b.to_string()))
+        }
         ["data", days] => match days.parse::<u32>() {
             Ok(days) => ok(data_usage(sh, days)),
             Err(_) => err(USAGE),

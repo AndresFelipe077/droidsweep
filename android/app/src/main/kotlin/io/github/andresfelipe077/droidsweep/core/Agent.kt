@@ -48,6 +48,16 @@ class Agent(context: Context) {
     /** Returns the bytes freed. */
     fun deleteFiles(paths: List<String>): Long = call("delete", *paths.toTypedArray()).toLong()
 
+    fun connectivity(): ConnectivityReport = ConnectivityReport.fromJson(call("net"))
+    fun resetRadio() { call("net-reset") }
+    /** [previous]: allowed-types bitmask to restore when turning LTE-only off. */
+    fun setLteOnly(slot: Int, on: Boolean, previous: Long?) {
+        call("net-lte", slot.toString(), if (on) "on" else "off", *listOfNotNull(previous?.toString()).toTypedArray())
+    }
+    fun setMobileData(on: Boolean) { call("net-data", if (on) "on" else "off") }
+    /** null = no mobile data connection is up. */
+    fun testMobileInternet(): Boolean? = call("net-test").let { if (it == "null") null else it.toBoolean() }
+
     fun dataUsage(days: Int): List<AppData> = AppData.listFromJson(call("data", days.toString()))
     fun setBackgroundDataBlocked(packageName: String, blocked: Boolean) {
         call("data-block", packageName, if (blocked) "on" else "off")
