@@ -1,0 +1,407 @@
+//! droidsweep command-line interface (Spanish UI).
+
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+use droidsweep::actions;
+use droidsweep::bloat;
+use droidsweep::device::{self, DeviceInfo};
+use droidsweep::format::human_kb;
+use droidsweep::registry::Registry;
+use droidsweep::selection::parse_selection;
+use droidsweep::shell::{self, AdbShell, Shell};
+use droidsweep::Error;
+
+mod style {
+    pub const RESET: &str = "\x1b[0m";
+    pub const BOLD: &str = "\x1b[1m";
+    pub const GREEN: &str = "\x1b[32m";
+    pub const YELLOW: &str = "\x1b[33m";
+    pub const RED: &str = "\x1b[31m";
+    pub const CYAN: &str = "\x1b[36m";
+    pub const GRAY: &str = "\x1b[90m";
+}
+use style::*;
+
+const HELP: &str = "\
+droidsweep — limpia y acelera tu Android por ADB
+
+Uso:
+  droidsweep                       menú interactivo
+  droidsweep todo                  limpieza completa (caché + basura + cerrar apps)
+  droidsweep cache                 borra la caché de todas las apps
+  droidsweep basura                borra miniaturas, cachés externas y logs
+  droidsweep optimizar             compila las apps (abren más rápido)
+  droidsweep animaciones [0|0.5|1] cambia la velocidad de las animaciones
+  droidsweep bloat                 quitar bloatware (interactivo)
+  droidsweep restaurar             restaurar apps quitadas
+  droidsweep grandes               lista archivos de más de 100 MB
+  droidsweep info                  información del teléfono
+  droidsweep --version             versión";
+
+// ───────────────────────── terminal helpers ─────────────────────────
+
+fn ask(msg: &str) -> String {
+    print!("{msg}");
+    io::stdout().flush().ok();
+    let mut s = String::new();
+    io::stdin().read_line(&mut s).ok();
+    s.trim().to_string()
+}
+
+fn confirm(msg: &str) -> bool {
+    matches!(
+        ask(&format!("{msg} [s/N] ")).to_lowercase().as_str(),
+        "s" | "si" | "sí" | "y" | "yes"
+    )
+}
+
+fn step(msg: &str) {
+    println!("{CYAN}▸{RESET} {msg}");
+}
+
+fn done(msg: &str) {
+    println!("  {GREEN}✔{RESET} {msg}");
+}
+
+fn fail(msg: &str) {
+    println!("  {RED}✘{RESET} {msg}");
+}
+
+// ───────────────────────── device selection ─────────────────────────
+
+fn connect() -> Result<AdbShell, Error> {
+    let mut serials = shell::list_devices()?;
+    let serial = if serials.len() == 1 {
+        serials.remove(0)
+    } else {
+        println!("Hay varios dispositivos:");
+        for (i, s) in serials.iter().enumerate() {
+            println!("  {}) {s}", i + 1);
+        }
+        let n: usize = ask("¿Cuál? ").parse().unwrap_or(1);
+        let idx = n.saturating_sub(1).min(serials.len() - 1);
+        serials.swap_remove(idx)
+    };
+    Ok(AdbShell::new(serial))
+}
+
+fn print_connection_help(err: &Error) {
+    match err {
+        Error::AdbNotFound => {
+            println!("{RED}No encuentro el comando `adb`.{RESET}");
+            println!(
+                "Instálalo: Fedora `sudo dnf install android-tools`, Debian/Ubuntu `sudo apt install adb`,"
+            );
+            println!("macOS `brew install android-platform-tools`.");
+        }
+        Error::Unauthorized => {
+            println!("{YELLOW}El teléfono está conectado pero sin autorizar.{RESET}");
+            println!("Desbloquéalo y acepta \"¿Permitir depuración USB?\" (marca \"Permitir siempre\").");
+        }
+        _ => {
+            println!("{YELLOW}No hay ningún teléfono conectado.{RESET}\n");
+            println!("{BOLD}Cómo conectarlo (Xiaomi / Redmi / POCO):{RESET}");
+            println!("  1. Ajustes → Sobre el teléfono → toca 7 veces \"Versión de MIUI/HyperOS\".");
+            println!("  2. Ajustes → Ajustes adicionales → Opciones de desarrollador:");
+            println!("       • activa {BOLD}Depuración USB{RESET}");
+            println!(
+                "       • activa {BOLD}Depuración USB (ajustes de seguridad){RESET}  ← necesario en Xiaomi"
+            );
+            println!("  3. Conecta el cable USB y acepta el aviso en la pantalla del teléfono.");
+            println!("\n{GRAY}Otras marcas: Ajustes → Acerca del teléfono → toca 7 veces \"Número de compilación\",");
+            println!("luego Opciones de desarrollador → Depuración USB.{RESET}");
+        }
+    }
+}
+
+// ───────────────────────── commands ─────────────────────────
+
+fn show_info(sh: &impl Shell) {
+    let i = DeviceInfo::read(sh);
+    println!("\n{BOLD}📱 {} {}{RESET}", i.manufacturer, i.model);
+    if i.vendor_os.is_empty() {
+        println!("   Android {}", i.android);
+    } else {
+        println!("   Android {}  ·  {}", i.android, i.vendor_os);
+    }
+    let pct = i.storage.used_percent();
+    let color = match pct {
+        91.. => RED,
+        76..=90 => YELLOW,
+        _ => GREEN,
+    };
+    println!(
+        "   Almacenamiento: {color}{} libres{RESET} de {} ({pct}% usado)",
+        human_kb(i.storage.free_kb),
+        human_kb(i.storage.total_kb)
+    );
+    println!(
+        "   RAM disponible: {} de {}",
+        human_kb(i.mem_available_kb),
+        human_kb(i.mem_total_kb)
+    );
+    if let Some(b) = i.battery_percent {
+        println!("   Batería: {b}%");
+    }
+    println!(
+        "   Apps: {} en total ({} instaladas por ti)\n",
+        i.packages, i.user_packages
+    );
+}
+
+fn cmd_cache(sh: &impl Shell) {
+    step("Borrando la caché de todas las apps…");
+    let freed = actions::clear_app_cache(sh);
+    done(&format!("Caché interna borrada ({})", human_kb(freed)));
+}
+
+fn cmd_junk(sh: &impl Shell) {
+    step("Borrando archivos basura (miniaturas, cachés externas, logs)…");
+    let freed = actions::clean_junk(sh);
+    done(&format!("Basura borrada ({})", human_kb(freed)));
+}
+
+fn cmd_kill(sh: &impl Shell) {
+    step("Cerrando apps en segundo plano…");
+    actions::kill_background(sh);
+    done("Apps en segundo plano cerradas");
+}
+
+fn cmd_optimize(sh: &impl Shell) {
+    step("Optimizando (compilando) las apps… puede tardar varios minutos, no desconectes.");
+    match actions::optimize_apps(sh) {
+        Ok(()) => done("Apps optimizadas: abrirán más rápido y gastarán menos batería"),
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
+fn cmd_quick_clean(sh: &impl Shell) {
+    let before = device::free_kb(sh);
+    cmd_cache(sh);
+    cmd_junk(sh);
+    cmd_kill(sh);
+    let freed = device::free_kb(sh).saturating_sub(before);
+    println!(
+        "\n{GREEN}{BOLD}✨ Listo. Espacio liberado: {}{RESET}",
+        human_kb(freed)
+    );
+}
+
+fn cmd_set_animations(sh: &impl Shell, scale: &str) {
+    match actions::set_animation_scale(sh, scale) {
+        Ok(()) => done(&format!("Animaciones a {scale}×")),
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
+fn cmd_animations_menu(sh: &impl Shell) {
+    println!(
+        "\n{BOLD}Velocidad de animaciones{RESET}  (actual: {})",
+        actions::animation_scale(sh)
+    );
+    println!("  1) Rápidas (0.5×)  {GRAY}← recomendado{RESET}");
+    println!("  2) Sin animaciones (0×)");
+    println!("  3) Normales (1×)  {GRAY}← restaurar{RESET}");
+    let scale = match ask("Opción: ").as_str() {
+        "1" => "0.5",
+        "2" => "0",
+        "3" => "1",
+        _ => return,
+    };
+    cmd_set_animations(sh, scale);
+}
+
+fn cmd_debloat(sh: &impl Shell) {
+    step("Buscando bloatware instalado…");
+    let found = bloat::find_installed(&device::packages(sh));
+    if found.is_empty() {
+        done("No encontré bloatware conocido. ¡Tu teléfono está limpio!");
+        return;
+    }
+    println!("\nEncontré {BOLD}{}{RESET} apps innecesarias:\n", found.len());
+    for (i, app) in found.iter().enumerate() {
+        println!(
+            "  {:>2}) {}  {GRAY}{}{RESET}",
+            i + 1,
+            app.description,
+            app.package
+        );
+    }
+    println!("\n{GRAY}Se quitan solo para tu usuario y puedes restaurarlas con \"Restaurar apps\".{RESET}");
+    let chosen = parse_selection(
+        &ask("\n¿Cuáles quito? (ej: 1,3,5-8 · \"todos\" · Enter = ninguna): "),
+        found.len(),
+    );
+    if chosen.is_empty() || !confirm(&format!("¿Quitar {} apps?", chosen.len())) {
+        return;
+    }
+
+    let mut registry = Registry::load(Registry::default_path());
+    let (mut ok, mut failed) = (0, 0);
+    for app in chosen.into_iter().map(|i| found[i]) {
+        match actions::uninstall_for_user(sh, app.package) {
+            Ok(()) => {
+                done(app.description);
+                registry.add(app.package);
+                ok += 1;
+            }
+            Err(e) => {
+                fail(&format!("{}: {e}", app.description));
+                failed += 1;
+            }
+        }
+    }
+    if let Err(e) = registry.save() {
+        fail(&format!("No pude guardar el registro: {e}"));
+    }
+    let failed_msg = if failed > 0 {
+        format!(", {failed} fallaron")
+    } else {
+        String::new()
+    };
+    println!("\n{GREEN}{ok} apps quitadas{RESET}{failed_msg}.");
+    println!("{GRAY}Registro: {}{RESET}", registry.path().display());
+}
+
+fn cmd_restore(sh: &impl Shell) {
+    let mut registry = Registry::load(Registry::default_path());
+    let packages = registry.packages().to_vec();
+    if packages.is_empty() {
+        println!("No hay apps quitadas registradas.");
+        println!("{GRAY}Manual: adb shell cmd package install-existing <paquete>{RESET}");
+        return;
+    }
+    for (i, p) in packages.iter().enumerate() {
+        let desc = bloat::lookup(p).map_or("", |b| b.description);
+        println!("  {:>2}) {desc}  {GRAY}{p}{RESET}", i + 1);
+    }
+    for i in parse_selection(&ask("¿Cuáles restauro? (ej: 1,3 · \"todos\"): "), packages.len()) {
+        let p = &packages[i];
+        match actions::restore(sh, p) {
+            Ok(()) => {
+                done(&format!("Restaurada {p}"));
+                registry.remove(p);
+            }
+            Err(e) => fail(&format!("{p}: {e}")),
+        }
+    }
+    if let Err(e) = registry.save() {
+        fail(&format!("No pude guardar el registro: {e}"));
+    }
+}
+
+fn cmd_large_files(sh: &impl Shell) {
+    step("Buscando archivos de más de 100 MB…");
+    let files = actions::large_files(sh, 100);
+    if files.is_empty() {
+        done("No hay archivos grandes.");
+        return;
+    }
+    let total: u64 = files.iter().map(|f| f.size_kb).sum();
+    println!(
+        "\n  {BOLD}{} archivos, {} en total{RESET}  {GRAY}(revísalos tú: aquí no se borra nada){RESET}\n",
+        files.len(),
+        human_kb(total)
+    );
+    for f in files.iter().take(30) {
+        println!(
+            "  {:>10}  {}",
+            human_kb(f.size_kb),
+            f.path.trim_start_matches("/sdcard/")
+        );
+    }
+}
+
+fn interactive(sh: &AdbShell) {
+    show_info(sh);
+    loop {
+        println!("{BOLD}¿Qué quieres hacer?{RESET}");
+        println!("  1) 🧹 Limpieza completa  {GRAY}(recomendado){RESET}");
+        println!("  2) Borrar caché de apps");
+        println!("  3) Borrar archivos basura");
+        println!("  4) Cerrar apps en segundo plano");
+        println!("  5) ⚡ Optimizar apps");
+        println!("  6) ⚡ Velocidad de animaciones");
+        println!("  7) Quitar bloatware / anuncios");
+        println!("  8) Restaurar apps quitadas");
+        println!("  9) Ver archivos grandes");
+        println!("  i) Info del teléfono");
+        println!("  r) Reiniciar teléfono");
+        println!("  0) Salir");
+        match ask("\n> ").to_lowercase().as_str() {
+            "1" => {
+                cmd_quick_clean(sh);
+                if confirm("¿Optimizar también las apps? (tarda unos minutos)") {
+                    cmd_optimize(sh);
+                }
+            }
+            "2" => cmd_cache(sh),
+            "3" => cmd_junk(sh),
+            "4" => cmd_kill(sh),
+            "5" => cmd_optimize(sh),
+            "6" => cmd_animations_menu(sh),
+            "7" => cmd_debloat(sh),
+            "8" => cmd_restore(sh),
+            "9" => cmd_large_files(sh),
+            "i" => show_info(sh),
+            "r" => {
+                if confirm("¿Reiniciar el teléfono ahora?") {
+                    match sh.reboot() {
+                        Ok(()) => done("Reiniciando…"),
+                        Err(e) => fail(&e.to_string()),
+                    }
+                }
+            }
+            "0" | "q" | "salir" | "" => break,
+            _ => {}
+        }
+        println!();
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = args.first().map(String::as_str);
+
+    match command {
+        Some("-h" | "--help" | "ayuda") => {
+            println!("{HELP}");
+            return ExitCode::SUCCESS;
+        }
+        Some("-V" | "--version") => {
+            println!("droidsweep {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
+    }
+
+    let sh = match connect() {
+        Ok(sh) => sh,
+        Err(e) => {
+            print_connection_help(&e);
+            return ExitCode::FAILURE;
+        }
+    };
+
+    match command {
+        None => interactive(&sh),
+        Some("todo") => cmd_quick_clean(&sh),
+        Some("cache") => cmd_cache(&sh),
+        Some("basura") => cmd_junk(&sh),
+        Some("optimizar") => cmd_optimize(&sh),
+        Some("animaciones") => match args.get(1) {
+            Some(scale) => cmd_set_animations(&sh, scale),
+            None => cmd_animations_menu(&sh),
+        },
+        Some("bloat") => cmd_debloat(&sh),
+        Some("restaurar") => cmd_restore(&sh),
+        Some("grandes") => cmd_large_files(&sh),
+        Some("info") => show_info(&sh),
+        Some(other) => {
+            eprintln!("Comando desconocido: {other}\n\n{HELP}");
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
+}

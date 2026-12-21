@@ -1,0 +1,28 @@
+[package]
+name = "droidsweep"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Clean and speed up Android phones (Xiaomi, Redmi, POCO and any other brand) over ADB"
+authors = ["Andres Pizo"]
+license = "MIT"
+repository = "https://github.com/AndresFelipe077/droidsweep"
+readme = "README.md"
+keywords = ["android", "adb", "debloat", "cleaner", "xiaomi"]
+categories = ["command-line-utilities"]
+
+[lib]
+name = "droidsweep"
+path = "src/lib.rs"
+
+[[bin]]
+name = "droidsweep"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1
