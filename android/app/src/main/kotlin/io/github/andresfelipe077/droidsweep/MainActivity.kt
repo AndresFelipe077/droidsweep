@@ -1,8 +1,12 @@
 package io.github.andresfelipe077.droidsweep
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
@@ -68,6 +72,15 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(Tab.HOME.ordinal) }
+    val ready = state.shizuku is ShizukuState.Ready
+
+    // Ask once for notifications, used to remind the user to start Shizuku after a reboot.
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(ready) {
+        if (ready && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -76,7 +89,6 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
         }
     }
 
-    val ready = state.shizuku is ShizukuState.Ready
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -117,6 +129,8 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onQuickClean = viewModel::quickClean,
                         onOptimize = viewModel::optimize,
                         onAnimationScale = viewModel::setAnimationScale,
+                        onReapply = viewModel::reapplyLostChanges,
+                        onForget = viewModel::forgetLostChanges,
                     )
                     Tab.BATTERY -> BatteryScreen(
                         state = state,

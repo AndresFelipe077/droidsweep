@@ -18,6 +18,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Background limits and app freezing (CLI `apps`, app "Batería" tab), with last-use info and
   protection for essential apps (launcher, keyboard, telephony roles, clock, Google platform, Shizuku).
 
+- Shizuku made painless: step-by-step guide to start it over Wireless debugging, reminder
+  notification after a reboot, `droidsweep shizuku` to start it over USB, and detection of
+  restrictions/freezes reverted by the system with one-tap reapply.
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 

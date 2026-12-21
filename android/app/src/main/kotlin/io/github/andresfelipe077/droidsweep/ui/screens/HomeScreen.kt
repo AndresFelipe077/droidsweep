@@ -30,6 +30,8 @@ fun HomeScreen(
     onQuickClean: () -> Unit,
     onOptimize: () -> Unit,
     onAnimationScale: (String) -> Unit,
+    onReapply: () -> Unit,
+    onForget: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val idle = state.busy == null
@@ -37,6 +39,15 @@ fun HomeScreen(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        state.lostChanges?.let { lost ->
+            SectionCard("⚠️ " + stringResource(R.string.lost_title, lost.count), description = stringResource(R.string.lost_text)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onReapply, enabled = idle) { Text(stringResource(R.string.lost_reapply)) }
+                    OutlinedButton(onClick = onForget, enabled = idle) { Text(stringResource(R.string.lost_forget)) }
+                }
+            }
+        }
+
         state.device?.let { DeviceCard(it) }
 
         SectionCard(stringResource(R.string.quick_clean), description = stringResource(R.string.quick_clean_desc)) {

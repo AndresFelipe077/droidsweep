@@ -15,6 +15,8 @@ import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
 import io.github.andresfelipe077.droidsweep.core.LargeFile
 import io.github.andresfelipe077.droidsweep.core.humanKb
+import io.github.andresfelipe077.droidsweep.data.AppliedChangesStore
+import io.github.andresfelipe077.droidsweep.data.LostChanges
 import io.github.andresfelipe077.droidsweep.data.RemovedAppsStore
 import io.github.andresfelipe077.droidsweep.shizuku.ShizukuConnection
 import io.github.andresfelipe077.droidsweep.shizuku.ShizukuState
@@ -44,12 +46,15 @@ data class UiState(
     val battery: BatteryReport? = null,
     /** null = not loaded yet. */
     val apps: List<AppUsage>? = null,
+    /** Restrictions/freezes applied with droidsweep that the system reverted. */
+    val lostChanges: LostChanges? = null,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val connection = ShizukuConnection(app)
     private val removedStore = RemovedAppsStore(app)
+    private val appliedStore = AppliedChangesStore(app)
     private val shellAgent = Agent(app)
     val labels = AppLabels(app)
 
@@ -61,7 +66,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             connection.state.collect { shizuku ->
                 _state.update { it.copy(shizuku = shizuku) }
-                if (shizuku is ShizukuState.Ready) refreshDevice()
+                if (shizuku is ShizukuState.Ready) {
+                    refreshDevice()
+                    checkAppliedChanges()
+                }
             }
         }
     }
@@ -157,6 +165,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBackgroundRestricted(packageName: String, restricted: Boolean) = run(R.string.busy_working) { agent ->
         agent.setBackgroundRestricted(packageName, restricted)
+        appliedStore.setRestricted(packageName, restricted)
         _state.update { it.copy(apps = agent.apps()) }
         val text = if (restricted) R.string.result_restricted else R.string.result_unrestricted
         string(text, labels.label(packageName))
@@ -164,9 +173,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFrozen(packageName: String, frozen: Boolean) = run(R.string.busy_working) { agent ->
         agent.setFrozen(packageName, frozen)
+        appliedStore.setFrozen(packageName, frozen)
         _state.update { it.copy(apps = agent.apps()) }
         val text = if (frozen) R.string.result_frozen else R.string.result_unfrozen
         string(text, labels.label(packageName))
+    }
+
+    /** Detects restrictions/freezes that the system reverted (e.g. after an update). */
+    private fun checkAppliedChanges() {
+        if (appliedStore.restricted.isEmpty() && appliedStore.frozen.isEmpty()) return
+        viewModelScope.launch {
+            val lost = withContext(Dispatchers.IO) {
+                runCatching {
+                    val current = shellAgent.appliedState()
+                    LostChanges.compute(appliedStore, current.restricted, current.frozen) { it in current.installed }
+                }.getOrNull()
+            }
+            _state.update { it.copy(lostChanges = lost?.takeUnless { l -> l.isEmpty }) }
+        }
+    }
+
+    fun reapplyLostChanges() = run(R.string.busy_working) { agent ->
+        val lost = _state.value.lostChanges ?: return@run null
+        var failed = 0
+        lost.restricted.forEach { pkg -> runCatching { agent.setBackgroundRestricted(pkg, true) }.onFailure { failed++ } }
+        lost.frozen.forEach { pkg -> runCatching { agent.setFrozen(pkg, true) }.onFailure { failed++ } }
+        _state.update { it.copy(lostChanges = null, apps = null, battery = null) }
+        if (failed == 0) string(R.string.result_reapplied, lost.count) else string(R.string.result_removed_partial, lost.count - failed, failed)
+    }
+
+    fun forgetLostChanges() {
+        val lost = _state.value.lostChanges ?: return
+        appliedStore.forget(lost.restricted + lost.frozen)
+        _state.update { it.copy(lostChanges = null) }
     }
 
     // ───────────────────────── helpers ─────────────────────────

@@ -12,7 +12,7 @@ use droidsweep::format::human_kb;
 use droidsweep::registry::Registry;
 use droidsweep::selection::parse_selection;
 use droidsweep::shell::{self, AdbShell, Shell};
-use droidsweep::Error;
+use droidsweep::{shizuku, Error};
 
 mod style {
     pub const RESET: &str = "\x1b[0m";
@@ -40,6 +40,7 @@ Uso:
   droidsweep grandes               lista archivos de más de 100 MB
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
+  droidsweep shizuku               inicia Shizuku (para usar la app de droidsweep en el teléfono)
   droidsweep info                  información del teléfono
   droidsweep --version             versión";
 
@@ -429,6 +430,26 @@ fn cmd_apps(sh: &impl Shell) {
     }
 }
 
+fn cmd_shizuku(sh: &impl Shell) {
+    if shizuku::is_running(sh) {
+        done("Shizuku ya está en marcha.");
+        return;
+    }
+    step("Iniciando Shizuku…");
+    match shizuku::start(sh) {
+        Ok(()) => {
+            done("Shizuku iniciado. Ya puedes usar droidsweep en el teléfono (también sin cable).");
+            println!(
+                "{GRAY}Se detendrá al reiniciar el teléfono: vuelve a ejecutar `droidsweep shizuku`.{RESET}"
+            );
+        }
+        Err(e) => {
+            fail(&e.to_string());
+            println!("{GRAY}Instala Shizuku desde https://shizuku.rikka.app/download/{RESET}");
+        }
+    }
+}
+
 fn interactive(sh: &AdbShell) {
     show_info(sh);
     loop {
@@ -444,6 +465,7 @@ fn interactive(sh: &AdbShell) {
         println!("  9) Ver archivos grandes");
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
+        println!("  s) Iniciar Shizuku (app del teléfono)");
         println!("  i) Info del teléfono");
         println!("  r) Reiniciar teléfono");
         println!("  0) Salir");
@@ -464,6 +486,7 @@ fn interactive(sh: &AdbShell) {
             "9" => cmd_large_files(sh),
             "b" => cmd_battery(sh),
             "a" => cmd_apps(sh),
+            "s" => cmd_shizuku(sh),
             "i" => show_info(sh),
             "r" => {
                 if confirm("¿Reiniciar el teléfono ahora?") {
@@ -519,6 +542,7 @@ fn main() -> ExitCode {
         Some("grandes") => cmd_large_files(&sh),
         Some("bateria" | "batería") => cmd_battery(&sh),
         Some("apps") => cmd_apps(&sh),
+        Some("shizuku") => cmd_shizuku(&sh),
         Some("info") => show_info(&sh),
         Some(other) => {
             eprintln!("Comando desconocido: {other}\n\n{HELP}");

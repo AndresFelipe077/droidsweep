@@ -13,8 +13,14 @@
     <string name="setup_intro">droidsweep usa Shizuku para tener los mismos permisos que un ordenador por ADB, sin root y sin cables.</string>
     <string name="setup_not_installed">Shizuku no está instalado.</string>
     <string name="setup_install">Instalar Shizuku</string>
-    <string name="setup_not_running">Shizuku está instalado pero no se está ejecutando.</string>
-    <string name="setup_not_running_steps">1. Activa Opciones de desarrollador → Depuración inalámbrica (conectado a Wi-Fi).\n2. Abre Shizuku → \"Emparejar\" y sigue los pasos (solo la primera vez).\n3. Pulsa \"Iniciar\" en Shizuku.\n4. En Xiaomi activa también \"Depuración USB (ajustes de seguridad)\".</string>
+    <string name="setup_not_running">Shizuku está detenido</string>
+    <string name="setup_why_stopped">Es normal: Shizuku se detiene cada vez que reinicias el teléfono. Iniciarlo de nuevo toma un minuto y no necesitas ordenador.</string>
+    <string name="setup_wireless_title">Iniciar sin ordenador (Wi-Fi)</string>
+    <string name="setup_wireless_steps">1. Conéctate a una red Wi-Fi.\n2. Opciones de desarrollador → activa \"Depuración inalámbrica\".\n3. Abre Shizuku y pulsa \"Iniciar\" en la sección de depuración inalámbrica.\n4. Solo la primera vez: Shizuku te pedirá \"Emparejar\"; sigue sus pasos con el código que muestra la depuración inalámbrica.\n5. Vuelve a droidsweep: se conectará solo.</string>
+    <string name="setup_pc_title">Con ordenador (cable USB)</string>
+    <string name="setup_pc_steps">Con droidsweep en el PC ejecuta: droidsweep shizuku</string>
+    <string name="setup_xiaomi_note">En Xiaomi, Redmi y POCO activa también \"Depuración USB (ajustes de seguridad)\" para poder limitar y quitar apps.</string>
+    <string name="setup_open_dev_options">Opciones de desarrollador</string>
     <string name="setup_open_shizuku">Abrir Shizuku</string>
     <string name="setup_permission">Shizuku está listo. Falta que des permiso a droidsweep.</string>
     <string name="setup_permission_denied">Denegaste el permiso. Concédelo desde la app Shizuku → Aplicaciones autorizadas.</string>
@@ -22,6 +28,18 @@
     <string name="setup_connecting">Conectando con el servicio…</string>
     <string name="setup_unsupported">Tu versión de Shizuku es muy antigua. Actualízala.</string>
     <string name="retry">Reintentar</string>
+
+    <!-- Notifications -->
+    <string name="channel_shizuku">Estado de Shizuku</string>
+    <string name="notif_shizuku_title">Inicia Shizuku para usar droidsweep</string>
+    <string name="notif_shizuku_text">El teléfono se reinició y Shizuku se detuvo. Toca para ver cómo iniciarlo.</string>
+
+    <!-- Lost changes -->
+    <string name="lost_title">%1$d cambios se perdieron</string>
+    <string name="lost_text">El sistema volvió a activar apps que habías limitado o congelado (pasa en algunas actualizaciones).</string>
+    <string name="lost_reapply">Volver a aplicar</string>
+    <string name="lost_forget">Dejar así</string>
+    <string name="result_reapplied">%1$d cambios aplicados de nuevo</string>
 
     <!-- Home -->
     <string name="storage">Almacenamiento</string>

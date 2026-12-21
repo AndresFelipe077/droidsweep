@@ -1,8 +1,11 @@
 package io.github.andresfelipe077.droidsweep.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -48,11 +51,27 @@ fun SetupScreen(
                 }
             }
             ShizukuState.NotRunning -> {
-                Text(stringResource(R.string.setup_not_running), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.setup_not_running_steps), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = { shizukuIntent()?.let(context::startActivity) }) {
-                    Text(stringResource(R.string.setup_open_shizuku))
+                Text("⏸️ " + stringResource(R.string.setup_not_running), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.setup_why_stopped), style = MaterialTheme.typography.bodyMedium)
+                SectionCard(stringResource(R.string.setup_wireless_title)) {
+                    Text(stringResource(R.string.setup_wireless_steps), style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { openDeveloperOptions(context) }) {
+                            Text(stringResource(R.string.setup_open_dev_options))
+                        }
+                        Button(onClick = { shizukuIntent()?.let(context::startActivity) }) {
+                            Text(stringResource(R.string.setup_open_shizuku))
+                        }
+                    }
                 }
+                SectionCard(stringResource(R.string.setup_pc_title)) {
+                    Text(stringResource(R.string.setup_pc_steps), style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    stringResource(R.string.setup_xiaomi_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             ShizukuState.Unsupported -> {
                 Text(stringResource(R.string.setup_unsupported), style = MaterialTheme.typography.titleMedium)
@@ -72,4 +91,10 @@ fun SetupScreen(
         }
         OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
     }
+}
+
+private fun openDeveloperOptions(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+        .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

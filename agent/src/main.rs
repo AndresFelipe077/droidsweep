@@ -18,7 +18,7 @@ use droidsweep::shell::{LocalShell, Shell};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
 anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
-freeze PKG on/off|version>";
+freeze PKG on/off|state|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -207,6 +207,17 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
         },
         ["battery"] => ok(battery_report(sh)),
         ["apps"] => ok(app_list(sh)),
+        ["state"] => {
+            let (restricted, frozen) = apps::applied_state(sh);
+            let list = |v: Vec<String>| v.iter().map(|p| json_str(p)).collect::<Vec<_>>().join(",");
+            let installed = device::packages(sh);
+            ok(format!(
+                "{{\"restricted\":[{}],\"frozen\":[{}],\"installed\":[{}]}}",
+                list(restricted),
+                list(frozen),
+                list(installed)
+            ))
+        }
         ["restrict", pkg, value] => match on_off(value) {
             Some(on) => from_result(apps::set_background_restricted(sh, pkg, on)),
             None => err(USAGE),

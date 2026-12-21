@@ -39,7 +39,15 @@ class Agent(context: Context) {
     fun setBackgroundRestricted(packageName: String, restricted: Boolean) {
         call("restrict", packageName, if (restricted) "on" else "off")
     }
-    fun setFrozen(packageName: String, frozen: Boolean) {
+    data class AppliedState(val restricted: Set<String>, val frozen: Set<String>, val installed: Set<String>)
+
+    /** Packages currently restricted, frozen and installed (cheap compared to [apps]). */
+    fun appliedState(): AppliedState {
+        val json = JSONObject(call("state"))
+        fun set(name: String) = json.getJSONArray(name).let { arr -> List(arr.length()) { arr.getString(it) }.toSet() }
+        return AppliedState(set("restricted"), set("frozen"), set("installed"))
+    }
+        fun setFrozen(packageName: String, frozen: Boolean) {
         call("freeze", packageName, if (frozen) "on" else "off")
     }
 

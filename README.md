@@ -74,6 +74,7 @@ droidsweep restaurar           # restore removed apps
 droidsweep grandes             # list files > 100 MB
 droidsweep bateria             # battery health + top consumers
 droidsweep apps                # limit background / freeze apps
+droidsweep shizuku             # start Shizuku over USB for the Android app
 droidsweep info                # device summary
 ```
 
@@ -90,8 +91,9 @@ app clear other apps' caches or remove preinstalled apps, so droidsweep uses
 **On the phone**
 1. Install [Shizuku](https://shizuku.rikka.app/download/) and start it, either with
    *Wireless debugging* (Android 11+, no computer needed) or once over USB with the
-   `adb shell …` command shown in Shizuku under *Start via ADB*. Shizuku must be started
-   again after every reboot.
+   `adb shell …` command shown in Shizuku under *Start via ADB* — or simply `droidsweep shizuku`.
+   Shizuku must be started again after every reboot: droidsweep shows a step-by-step guide and,
+   if you allow notifications, reminds you after each reboot.
 2. On Xiaomi, also enable **USB debugging (Security settings)**.
 3. Open droidsweep and grant the Shizuku permission.
 

@@ -167,6 +167,15 @@ pub fn list(sh: &impl Shell) -> Vec<AppEntry> {
     apps
 }
 
+/// Packages currently restricted in the background and frozen (user-installed apps only).
+///
+/// A cheap check, used to detect changes the system reverted.
+pub fn applied_state(sh: &impl Shell) -> (Vec<String>, Vec<String>) {
+    let restricted = package_names(&sh.run("cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore"));
+    let frozen = package_names(&sh.run("pm list packages -3 -d --user 0"));
+    (restricted, frozen)
+}
+
 /// Restricts (`true`) or allows (`false`) background activity for an app.
 pub fn set_background_restricted(sh: &impl Shell, package: &str, restricted: bool) -> Result<()> {
     guard(sh, package)?;
