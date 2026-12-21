@@ -3,9 +3,11 @@
 [![CI](https://github.com/AndresFelipe077/droidsweep/actions/workflows/ci.yml/badge.svg)](https://github.com/AndresFelipe077/droidsweep/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Clean and speed up any Android phone from your computer, over ADB.**
-Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand.
-No root, no app to install on the phone, zero dependencies.
+**Clean and speed up any Android phone — from your computer over ADB, or from the phone itself with Shizuku.**
+Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. No root needed.
+
+- 💻 **CLI** (`droidsweep`): runs on Linux, macOS and Windows, talks to the phone over ADB. Zero dependencies.
+- 📱 **Android app** (`android/`): Jetpack Compose UI, runs the same Rust core on the phone through [Shizuku](https://shizuku.rikka.app/).
 
 > 🇪🇸 The user interface is in Spanish. / La interfaz está en español.
 
@@ -71,17 +73,51 @@ droidsweep info                # device summary
 Removed packages are recorded in `~/.local/share/droidsweep/removed-apps.txt`.
 To restore one manually: `adb shell cmd package install-existing <package>`.
 
+## Android app
+
+The app runs the **same Rust core** on the phone. Android does not let a normal
+app clear other apps' caches or remove preinstalled apps, so droidsweep uses
+[Shizuku](https://shizuku.rikka.app/): it starts a small service with the
+`shell` UID — the same powers as `adb shell` — and the Rust code runs inside it.
+
+**On the phone**
+1. Install [Shizuku](https://shizuku.rikka.app/download/) and start it, either with
+   *Wireless debugging* (Android 11+, no computer needed) or once over USB with the
+   `adb shell …` command shown in Shizuku under *Start via ADB*. Shizuku must be started
+   again after every reboot.
+2. On Xiaomi, also enable **USB debugging (Security settings)**.
+3. Open droidsweep and grant the Shizuku permission.
+
+**Build** (Android SDK with platform 37.2 and NDK 28, a full JDK 17+, Rust with the Android targets):
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+cd android
+./gradlew assembleDebug          # also compiles the Rust core with cargo-ndk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+```
+UI process (Compose)  ──AIDL──▶  Shizuku user service (uid shell)
+MainViewModel                    DroidsweepUserService
+                                   └─JNI─▶ libdroidsweep_ffi.so (ffi/)
+                                             └─▶ droidsweep core + LocalShell
+```
+
 ## Architecture
 
 ```
-src/
+src/                  core library + CLI
 ├── lib.rs        crate root
-├── shell.rs      Shell trait + AdbShell + device discovery
+├── shell.rs      Shell trait + AdbShell (computer) + LocalShell (on device) + device discovery
 ├── device.rs     model, storage, RAM, battery, packages
 ├── actions.rs    clean, optimize, animations, debloat, restore, large files
 ├── bloat.rs      bloatware catalogue
 ├── registry.rs   removed-apps registry
 └── main.rs       CLI / interactive menu (the only part that does user I/O)
+ffi/                  JNI bindings (cdylib) used by the Android app
+android/              Android app (Kotlin, Jetpack Compose, Shizuku)
 ```
 
 All device access goes through the `Shell` trait, so the core logic is
@@ -89,12 +125,9 @@ independent of *how* commands reach the phone. Tests use a mock shell.
 
 ## Roadmap
 
-- [ ] **On-device app** — run droidsweep from the phone itself, no computer needed:
-  - Android UI (Kotlin + Jetpack Compose) calling this Rust core through JNI
-    ([`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) / [UniFFI](https://github.com/mozilla/uniffi-rs)).
-  - A `ShizukuShell` implementing `Shell` via [Shizuku](https://shizuku.rikka.app/), which grants
-    ADB-level permissions on the phone through Wireless debugging (Android 11+).
-    Without it, Android does not let a normal app clear other apps' caches or remove preinstalled apps.
+- [x] **On-device app** with Shizuku (`android/`).
+- [ ] Signed release APK published in GitHub Releases.
+- [ ] Home-screen widget / quick settings tile for one-tap cleaning.
 - [ ] English UI / i18n.
 - [ ] Wireless ADB pairing from the CLI (`adb pair`).
 - [ ] Prebuilt binaries in GitHub Releases.

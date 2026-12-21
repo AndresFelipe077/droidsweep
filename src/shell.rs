@@ -6,8 +6,8 @@ use crate::{Error, Result};
 
 /// Runs shell commands on an Android device.
 ///
-/// Implemented by [`AdbShell`] for computers; an on-device implementation
-/// (e.g. backed by Shizuku) can reuse every action in this crate.
+/// Implemented by [`AdbShell`] for computers and by [`LocalShell`] for code that
+/// already runs on the device with shell privileges (e.g. a Shizuku user service).
 pub trait Shell {
     /// Runs `cmd` in the device shell and returns stdout + stderr, without `\r`.
     fn run(&self, cmd: &str) -> String;
@@ -15,6 +15,51 @@ pub trait Shell {
     /// Reads a system property.
     fn prop(&self, name: &str) -> String {
         self.run(&format!("getprop {name}")).trim().to_string()
+    }
+}
+
+fn collect_output(result: std::io::Result<std::process::Output>) -> String {
+    match result {
+        Ok(o) => {
+            let mut s = String::from_utf8_lossy(&o.stdout).into_owned();
+            s.push_str(&String::from_utf8_lossy(&o.stderr));
+            s.replace('\r', "")
+        }
+        Err(e) => format!("ERROR: {e}"),
+    }
+}
+
+/// Runs commands with the local `sh`, as the current process' user.
+///
+/// On Android this is meant to run inside a process with the `shell` UID
+/// (Shizuku user service), which has the same powers as `adb shell`.
+#[derive(Debug, Clone, Default)]
+pub struct LocalShell;
+
+impl LocalShell {
+    /// Standard Android binary directories, used when `PATH` is not set
+    /// (processes started through `app_process` often have no `PATH`).
+    const ANDROID_PATH: &'static str =
+        "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:\
+/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin";
+
+    fn sh() -> &'static str {
+        if cfg!(target_os = "android") {
+            "/system/bin/sh"
+        } else {
+            "sh"
+        }
+    }
+}
+
+impl Shell for LocalShell {
+    fn run(&self, cmd: &str) -> String {
+        let mut command = Command::new(Self::sh());
+        command.args(["-c", cmd]);
+        if std::env::var_os("PATH").is_none_or(|p| p.is_empty()) {
+            command.env("PATH", Self::ANDROID_PATH);
+        }
+        collect_output(command.output())
     }
 }
 
@@ -43,17 +88,11 @@ impl AdbShell {
 
 impl Shell for AdbShell {
     fn run(&self, cmd: &str) -> String {
-        match Command::new("adb")
-            .args(["-s", &self.serial, "shell", cmd])
-            .output()
-        {
-            Ok(o) => {
-                let mut s = String::from_utf8_lossy(&o.stdout).into_owned();
-                s.push_str(&String::from_utf8_lossy(&o.stderr));
-                s.replace('\r', "")
-            }
-            Err(e) => format!("ERROR: {e}"),
-        }
+        collect_output(
+            Command::new("adb")
+                .args(["-s", &self.serial, "shell", cmd])
+                .output(),
+        )
     }
 }
 
@@ -128,6 +167,11 @@ mod tests {
     fn parses_ready_devices() {
         let out = "List of devices attached\nABC123\tdevice usb:4-2 model:X\nDEF\tdevice\n\n";
         assert_eq!(parse_devices(out).unwrap(), vec!["ABC123", "DEF"]);
+    }
+
+    #[test]
+    fn local_shell_runs_commands() {
+        assert_eq!(LocalShell.run("echo hola; echo err >&2"), "hola\nerr\n");
     }
 
     #[test]

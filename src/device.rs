@@ -52,7 +52,11 @@ impl DeviceInfo {
             mem_available_kb: parse_meminfo(&meminfo, "MemAvailable:"),
             battery_percent: parse_battery(&sh.run("dumpsys battery")),
             packages: packages(sh).len(),
-            user_packages: sh.run("pm list packages -3").lines().count(),
+            user_packages: sh
+                .run("pm list packages -3 --user 0")
+                .lines()
+                .filter(|l| l.starts_with("package:"))
+                .count(),
         }
     }
 }
@@ -69,7 +73,7 @@ pub fn free_kb(sh: &impl Shell) -> u64 {
 
 /// All installed package names.
 pub fn packages(sh: &impl Shell) -> Vec<String> {
-    sh.run("pm list packages")
+    sh.run("pm list packages --user 0")
         .lines()
         .filter_map(|l| l.strip_prefix("package:"))
         .map(|s| s.trim().to_string())
@@ -147,8 +151,8 @@ mod tests {
                 "MemTotal: 3733000 kB\nMemAvailable: 1132000 kB\n",
             ),
             ("dumpsys battery", "Current Battery Service state:\n  level: 78\n"),
-            ("pm list packages -3", "package:a\n"),
-            ("pm list packages", "package:a\npackage:b\n"),
+            ("pm list packages -3 --user 0", "package:a\nError: user 10\n"),
+            ("pm list packages --user 0", "package:a\npackage:b\n"),
         ]);
         let info = DeviceInfo::read(&sh);
         assert_eq!(info.model, "Redmi 14C");

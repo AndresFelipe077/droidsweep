@@ -1,0 +1,16 @@
+[package]
+name = "droidsweep-ffi"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "JNI bindings that expose the droidsweep core to the Android app"
+license = "MIT"
+publish = false
+
+[lib]
+name = "droidsweep_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+droidsweep = { path = ".." }
+jni = { version = "0.21", default-features = false }

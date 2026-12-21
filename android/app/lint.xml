@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- aapt2 only resolves <adaptive-icon> from a -v26 folder, even with minSdk 26. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+    <!-- Spanish counts here read naturally without plurals ("12 apps", "3 archivos"). -->
+    <issue id="PluralsCandidate" severity="ignore" />
+    <!-- AGP is pinned to a version verified with this toolchain; bump deliberately. -->
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <!-- allowBackup="false" + fullBackupContent="false" already disable backups before Android 12. -->
+    <issue id="DataExtractionRules" severity="ignore" />
+</lint>

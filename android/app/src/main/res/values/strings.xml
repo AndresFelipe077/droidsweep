@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">droidsweep</string>
+
+    <!-- Navigation -->
+    <string name="tab_home">Inicio</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_files">Archivos</string>
+
+    <!-- Setup / Shizuku -->
+    <string name="setup_title">Conecta Shizuku</string>
+    <string name="setup_intro">droidsweep usa Shizuku para tener los mismos permisos que un ordenador por ADB, sin root y sin cables.</string>
+    <string name="setup_not_installed">Shizuku no está instalado.</string>
+    <string name="setup_install">Instalar Shizuku</string>
+    <string name="setup_not_running">Shizuku está instalado pero no se está ejecutando.</string>
+    <string name="setup_not_running_steps">1. Activa Opciones de desarrollador → Depuración inalámbrica (conectado a Wi-Fi).\n2. Abre Shizuku → \"Emparejar\" y sigue los pasos (solo la primera vez).\n3. Pulsa \"Iniciar\" en Shizuku.\n4. En Xiaomi activa también \"Depuración USB (ajustes de seguridad)\".</string>
+    <string name="setup_open_shizuku">Abrir Shizuku</string>
+    <string name="setup_permission">Shizuku está listo. Falta que des permiso a droidsweep.</string>
+    <string name="setup_permission_denied">Denegaste el permiso. Concédelo desde la app Shizuku → Aplicaciones autorizadas.</string>
+    <string name="setup_grant">Dar permiso</string>
+    <string name="setup_connecting">Conectando con el servicio…</string>
+    <string name="setup_unsupported">Tu versión de Shizuku es muy antigua. Actualízala.</string>
+    <string name="retry">Reintentar</string>
+
+    <!-- Home -->
+    <string name="storage">Almacenamiento</string>
+    <string name="storage_free">%1$s libres de %2$s</string>
+    <string name="ram">RAM disponible</string>
+    <string name="ram_value">%1$s de %2$s</string>
+    <string name="battery">Batería</string>
+    <string name="apps_count">%1$d apps (%2$d instaladas por ti)</string>
+    <string name="quick_clean">Limpieza completa</string>
+    <string name="quick_clean_desc">Borra la caché de todas las apps, miniaturas y archivos temporales, y cierra apps en segundo plano. No toca fotos ni datos.</string>
+    <string name="optimize">Optimizar apps</string>
+    <string name="optimize_desc">Compila las apps para que abran más rápido y gasten menos batería. Tarda varios minutos.</string>
+    <string name="animations">Velocidad de animaciones</string>
+    <string name="animations_desc">0.5× hace que el teléfono se sienta mucho más ágil.</string>
+    <string name="anim_off">Sin</string>
+    <string name="anim_fast">0.5×</string>
+    <string name="anim_normal">Normal</string>
+
+    <!-- Apps -->
+    <string name="bloat_title">Bloatware encontrado</string>
+    <string name="bloat_desc">Se quitan solo para tu usuario: nada del sistema se borra y puedes restaurarlas cuando quieras.</string>
+    <string name="bloat_scan">Buscar bloatware</string>
+    <string name="bloat_none">No se encontró bloatware conocido. ¡Tu teléfono está limpio!</string>
+    <string name="bloat_select_all">Seleccionar todo</string>
+    <string name="bloat_select_none">Quitar selección</string>
+    <string name="bloat_remove">Quitar (%1$d)</string>
+    <string name="bloat_confirm_title">¿Quitar %1$d apps?</string>
+    <string name="bloat_confirm_text">Podrás restaurarlas desde esta misma pantalla.</string>
+    <string name="cat_xiaomi">Xiaomi: anuncios y telemetría</string>
+    <string name="cat_third_party">Apps de terceros preinstaladas</string>
+    <string name="cat_other_vendor">Otras marcas</string>
+    <string name="cat_google">Google</string>
+    <string name="removed_title">Apps quitadas</string>
+    <string name="restore">Restaurar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="confirm">Quitar</string>
+
+    <!-- Files -->
+    <string name="files_title">Archivos grandes</string>
+    <string name="files_desc">Archivos de más de 100 MB. Aquí no se borra nada: revísalos y decide tú.</string>
+    <string name="files_scan">Buscar archivos grandes</string>
+    <string name="files_none">No hay archivos de más de 100 MB.</string>
+    <string name="files_total">%1$d archivos · %2$s</string>
+
+    <!-- Results -->
+    <string name="busy_cleaning">Limpiando…</string>
+    <string name="busy_optimizing">Optimizando apps… puede tardar varios minutos</string>
+    <string name="busy_scanning">Buscando…</string>
+    <string name="busy_working">Trabajando…</string>
+    <string name="result_cleaned">Listo: %1$s liberados</string>
+    <string name="result_optimized">Apps optimizadas</string>
+    <string name="result_animations">Animaciones a %1$s</string>
+    <string name="result_removed">%1$d apps quitadas</string>
+    <string name="result_removed_partial">%1$d apps quitadas, %2$d fallaron</string>
+    <string name="result_restored">%1$s restaurada</string>
+    <string name="error_generic">Error: %1$s</string>
+    <string name="error_connection">Se perdió la conexión con Shizuku</string>
+</resources>

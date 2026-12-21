@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Android app (`android/`): Jetpack Compose UI that runs the Rust core on the phone through a Shizuku user service.
+- `ffi` crate with JNI bindings (JSON results, panics never cross the FFI boundary).
+- `LocalShell`: runs commands with the local `sh`, for code already running with shell privileges.
+- CI job that builds, tests and lints the Android app and uploads the debug APK.
+
+### Fixed
+- Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

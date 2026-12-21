@@ -1,8 +1,12 @@
+[workspace]
+members = [".", "ffi"]
+resolver = "2"
+
 [package]
 name = "droidsweep"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.82"
 description = "Clean and speed up Android phones (Xiaomi, Redmi, POCO and any other brand) over ADB"
 authors = ["Andres Pizo"]
 license = "MIT"
@@ -22,6 +26,7 @@ path = "src/main.rs"
 [dependencies]
 
 [profile.release]
+panic = "unwind"
 opt-level = 3
 lto = true
 strip = true
