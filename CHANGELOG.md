@@ -26,6 +26,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   A resolver the user set up themselves (e.g. a family filter) is saved before replacing it and
   can be restored with one tap; replacing it asks for confirmation in the app.
 
+- Mobile data per app (CLI `datos`, app Data tab) from `dumpsys netstats`, with a switch to block
+  background mobile data (`cmd netpolicy`). System networking components are protected.
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 

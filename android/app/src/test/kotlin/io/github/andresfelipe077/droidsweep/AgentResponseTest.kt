@@ -2,11 +2,13 @@ package io.github.andresfelipe077.droidsweep
 
 import io.github.andresfelipe077.droidsweep.core.Agent
 import io.github.andresfelipe077.droidsweep.core.AgentException
+import io.github.andresfelipe077.droidsweep.core.AppData
 import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.BloatCategory
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
+import io.github.andresfelipe077.droidsweep.core.DnsStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -63,5 +65,22 @@ class AgentResponseTest {
         )
         assertEquals(null, apps.single().daysSinceUse)
         assertEquals(true, apps.single().restricted)
+    }
+
+    @Test
+    fun `parses data usage`() {
+        val list = AppData.listFromJson(
+            """[{"package":"com.a","mobileBytes":17000000000,"mobileBackgroundBytes":5,"wifiBytes":0,"blocked":true,"protected":false}]""",
+        )
+        assertEquals(17_000_000_000L, list[0].mobileBytes)
+        assertEquals(true, list[0].blocked)
+    }
+
+    @Test
+    fun `parses dns status`() {
+        val own = DnsStatus.fromJson("""{"mode":"family-filter-dns.cleanbrowsing.org","provider":null,"description":"CleanBrowsing"}""")
+        assertEquals(null, own.providerId)
+        val adguard = DnsStatus.fromJson("""{"mode":"dns.adguard-dns.com","provider":"adguard","description":"AdGuard"}""")
+        assertEquals("adguard", adguard.providerId)
     }
 }

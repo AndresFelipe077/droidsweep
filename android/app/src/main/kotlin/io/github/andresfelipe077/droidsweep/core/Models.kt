@@ -132,6 +132,28 @@ data class AppUsage(
     }
 }
 
+data class AppData(
+    val packageName: String,
+    val mobileBytes: Long,
+    val mobileBackgroundBytes: Long,
+    val wifiBytes: Long,
+    val blocked: Boolean,
+    val protected: Boolean,
+) {
+    companion object {
+        fun listFromJson(json: String): List<AppData> = JSONArray(json).objects().map {
+            AppData(
+                packageName = it.getString("package"),
+                mobileBytes = it.getLong("mobileBytes"),
+                mobileBackgroundBytes = it.getLong("mobileBackgroundBytes"),
+                wifiBytes = it.getLong("wifiBytes"),
+                blocked = it.getBoolean("blocked"),
+                protected = it.getBoolean("protected"),
+            )
+        }
+    }
+}
+
 /** Private DNS setting: [mode] is `off`, `auto` or a hostname. */
 data class DnsStatus(val mode: String, val providerId: String?, val description: String) {
     companion object {

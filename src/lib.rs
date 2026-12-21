@@ -20,6 +20,7 @@ pub mod device;
 pub mod dns;
 pub mod error;
 pub mod format;
+pub mod network;
 pub mod registry;
 pub mod selection;
 pub mod shell;

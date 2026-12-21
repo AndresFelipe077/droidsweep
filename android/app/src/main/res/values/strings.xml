@@ -58,6 +58,18 @@
     <string name="anim_fast">0.5×</string>
     <string name="anim_normal">Normal</string>
 
+    <!-- Data -->
+    <string name="tab_data">Datos</string>
+    <string name="data_title">Datos de los últimos %1$d días</string>
+    <string name="data_desc">Desactiva el interruptor para que una app no use datos móviles en segundo plano. Con Wi-Fi o mientras la usas funciona igual. Ahorra datos y batería.</string>
+    <string name="data_totals">Móvil: %1$s (%2$s en 2º plano) · Wi-Fi: %3$s</string>
+    <string name="data_row">Móvil %1$s (%2$s en 2º plano) · Wi-Fi %3$s</string>
+    <string name="data_filter_mobile">Usan datos móviles</string>
+    <string name="data_filter_background">Mucho en 2º plano</string>
+    <string name="data_filter_blocked">Bloqueadas</string>
+    <string name="data_state_blocked">sin datos en 2º plano</string>
+    <string name="data_switch_label">Datos 2º plano</string>
+
     <!-- DNS ad blocking -->
     <string name="dns_title">Bloqueo de anuncios</string>
     <string name="dns_desc">Usa el DNS privado de Android para bloquear anuncios y rastreadores en todas las apps y navegadores. Si usas una VPN (como la app 1.1.1.1), la VPN tiene prioridad.</string>

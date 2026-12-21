@@ -12,6 +12,7 @@ import io.github.andresfelipe077.droidsweep.core.AppLabels
 import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
+import io.github.andresfelipe077.droidsweep.core.AppData
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
 import io.github.andresfelipe077.droidsweep.core.DnsStatus
 import io.github.andresfelipe077.droidsweep.core.LargeFile
@@ -49,6 +50,8 @@ data class UiState(
     /** null = not loaded yet. */
     val apps: List<AppUsage>? = null,
     val dns: DnsStatus? = null,
+    /** Data usage in the last 30 days; null = not loaded yet. */
+    val data: List<AppData>? = null,
     /** The user's own DNS before droidsweep replaced it, if different from the current one. */
     val previousDns: String? = null,
     /** Restrictions/freezes applied with droidsweep that the system reverted. */
@@ -186,6 +189,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         string(text, labels.label(packageName))
     }
 
+    fun loadData() = run(R.string.busy_analyzing) { agent ->
+        val data = agent.dataUsage(DATA_DAYS)
+        data.forEach { labels.label(it.packageName) }
+        _state.update { it.copy(data = data) }
+        null
+    }
+
+    fun setBackgroundDataBlocked(packageName: String, blocked: Boolean) = run(R.string.busy_working) { agent ->
+        agent.setBackgroundDataBlocked(packageName, blocked)
+        _state.update { it.copy(data = agent.dataUsage(DATA_DAYS)) }
+        null
+    }
+
     /** [mode]: `off`, `auto` or a hostname. */
     fun setDns(mode: String) = run(R.string.busy_working) { agent ->
         val before = agent.dnsStatus()
@@ -265,3 +281,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+/** Period shown in the Data tab. */
+const val DATA_DAYS = 30

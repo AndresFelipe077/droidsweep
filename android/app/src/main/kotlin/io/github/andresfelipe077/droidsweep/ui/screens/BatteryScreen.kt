@@ -247,7 +247,7 @@ private fun describe(app: AppUsage): String {
 }
 
 @Composable
-private fun AppIcon(packageName: String, labels: AppLabels) {
+internal fun AppIcon(packageName: String, labels: AppLabels) {
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
     val icon = remember(packageName) { labels.icon(packageName, sizePx) }
     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {

@@ -39,6 +39,11 @@ class Agent(context: Context) {
     fun setBackgroundRestricted(packageName: String, restricted: Boolean) {
         call("restrict", packageName, if (restricted) "on" else "off")
     }
+    fun dataUsage(days: Int): List<AppData> = AppData.listFromJson(call("data", days.toString()))
+    fun setBackgroundDataBlocked(packageName: String, blocked: Boolean) {
+        call("data-block", packageName, if (blocked) "on" else "off")
+    }
+
     fun dnsStatus(): DnsStatus = DnsStatus.fromJson(call("dns-get"))
     /** [mode]: `off`, `auto` or a hostname. */
     fun setDns(mode: String) { call("dns-set", mode) }

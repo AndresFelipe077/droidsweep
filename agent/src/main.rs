@@ -15,11 +15,12 @@ use droidsweep::battery::BatteryReport;
 use droidsweep::bloat::{self, Category};
 use droidsweep::device::{self, DeviceInfo};
 use droidsweep::dns::{self, DnsMode};
+use droidsweep::network;
 use droidsweep::shell::{LocalShell, Shell};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
 anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
-freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|version>";
+freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -118,6 +119,25 @@ fn large_files(sh: &impl Shell, min_mb: u64) -> String {
 
 fn opt_num<T: std::fmt::Display>(v: Option<T>) -> String {
     v.map_or("null".to_string(), |v| v.to_string())
+}
+
+fn data_usage(sh: &impl Shell, days: u32) -> String {
+    let items: Vec<String> = network::usage(sh, days)
+        .iter()
+        .take(60)
+        .map(|a| {
+            format!(
+                "{{\"package\":{},\"mobileBytes\":{},\"mobileBackgroundBytes\":{},\"wifiBytes\":{},\"blocked\":{},\"protected\":{}}}",
+                json_str(&a.package),
+                a.mobile_bytes,
+                a.mobile_background_bytes,
+                a.wifi_bytes,
+                a.background_blocked,
+                a.protected
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 fn battery_report(sh: &impl Shell) -> String {
@@ -222,6 +242,13 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
         },
         ["battery"] => ok(battery_report(sh)),
         ["apps"] => ok(app_list(sh)),
+        ["data", days] => match days.parse::<u32>() {
+            Ok(days) => ok(data_usage(sh, days)),
+            Err(_) => err(USAGE),
+        },
+        ["data-block", pkg, state @ ("on" | "off")] => {
+            from_result(network::set_background_data_blocked(sh, pkg, *state == "on"))
+        }
         ["state"] => {
             let (restricted, frozen) = apps::applied_state(sh);
             let list = |v: Vec<String>| v.iter().map(|p| json_str(p)).collect::<Vec<_>>().join(",");

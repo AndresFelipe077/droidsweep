@@ -10,6 +10,7 @@ use droidsweep::bloat;
 use droidsweep::device::{self, DeviceInfo};
 use droidsweep::dns::{self, DnsMode};
 use droidsweep::format::human_kb;
+use droidsweep::network::{self, human_bytes};
 use droidsweep::registry::Registry;
 use droidsweep::selection::parse_selection;
 use droidsweep::shell::{self, AdbShell, Shell};
@@ -41,6 +42,7 @@ Uso:
   droidsweep grandes               lista archivos de más de 100 MB
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
+  droidsweep datos                 datos móviles por app y bloqueo en 2º plano
   droidsweep dns [proveedor|auto|anterior]  bloqueo de anuncios por DNS privado
   droidsweep shizuku               inicia Shizuku (para usar la app de droidsweep en el teléfono)
   droidsweep info                  información del teléfono
@@ -432,6 +434,53 @@ fn cmd_apps(sh: &impl Shell) {
     }
 }
 
+fn cmd_data(sh: &impl Shell) {
+    loop {
+        step("Midiendo el uso de datos de los últimos 30 días…");
+        let list: Vec<_> = network::usage(sh, 30).into_iter().take(40).collect();
+        if list.is_empty() {
+            done("No hay datos de uso todavía.");
+            return;
+        }
+        println!("\n  {GRAY}#   móvil      (2º plano)  Wi-Fi      estado      paquete{RESET}");
+        for (i, a) in list.iter().enumerate() {
+            let state = if a.background_blocked {
+                format!("{CYAN}bloqueada{RESET} ")
+            } else if a.protected {
+                format!("{GRAY}protegida{RESET} ")
+            } else {
+                "normal    ".to_string()
+            };
+            println!(
+                "  {:>2}) {:>9}  ({:>9})  {:>9}  {state}  {}",
+                i + 1,
+                human_bytes(a.mobile_bytes),
+                human_bytes(a.mobile_background_bytes),
+                human_bytes(a.wifi_bytes),
+                a.package
+            );
+        }
+        println!("\n{GRAY}Bloquear: la app no usa datos móviles en segundo plano. Con Wi-Fi o abierta funciona igual.{RESET}");
+        println!("\n  b) Bloquear datos en 2º plano   p) Permitir   Enter) Salir");
+        let (blocked, label) = match ask("> ").to_lowercase().as_str() {
+            "b" => (true, "bloquear"),
+            "p" => (false, "permitir"),
+            _ => return,
+        };
+        let chosen = parse_selection(
+            &ask(&format!("¿A qué apps quieres {label}? (ej: 1,3,5-8): ")),
+            list.len(),
+        );
+        for a in chosen.into_iter().map(|i| &list[i]) {
+            match network::set_background_data_blocked(sh, &a.package, blocked) {
+                Ok(()) => done(&a.package),
+                Err(e) => fail(&format!("{}: {e}", a.package)),
+            }
+        }
+        println!();
+    }
+}
+
 /// Where the DNS setting before droidsweep's first change is kept.
 fn previous_dns_path() -> std::path::PathBuf {
     Registry::default_path().with_file_name("dns-previous.txt")
@@ -546,6 +595,7 @@ fn interactive(sh: &AdbShell) {
         println!("  9) Ver archivos grandes");
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
+        println!("  m) 📶 Datos móviles por app");
         println!("  d) 🛡️ Bloqueo de anuncios (DNS)");
         println!("  s) Iniciar Shizuku (app del teléfono)");
         println!("  i) Info del teléfono");
@@ -568,6 +618,7 @@ fn interactive(sh: &AdbShell) {
             "9" => cmd_large_files(sh),
             "b" => cmd_battery(sh),
             "a" => cmd_apps(sh),
+            "m" => cmd_data(sh),
             "d" => cmd_dns(sh, None),
             "s" => cmd_shizuku(sh),
             "i" => show_info(sh),
@@ -626,6 +677,7 @@ fn main() -> ExitCode {
         Some("bateria" | "batería") => cmd_battery(&sh),
         Some("apps") => cmd_apps(&sh),
         Some("shizuku") => cmd_shizuku(&sh),
+        Some("datos") => cmd_data(&sh),
         Some("dns") => cmd_dns(&sh, args.get(1).map(String::as_str)),
         Some("info") => show_info(&sh),
         Some(other) => {

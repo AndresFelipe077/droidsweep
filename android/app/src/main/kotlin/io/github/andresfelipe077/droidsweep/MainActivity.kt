@@ -36,6 +36,7 @@ import io.github.andresfelipe077.droidsweep.shizuku.ShizukuState
 import io.github.andresfelipe077.droidsweep.ui.MainViewModel
 import io.github.andresfelipe077.droidsweep.ui.screens.AppsScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.BatteryScreen
+import io.github.andresfelipe077.droidsweep.ui.screens.DataScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.FilesScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.HomeScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.SetupScreen
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: Int, val emoji: String) {
     HOME(R.string.tab_home, "🏠"),
     BATTERY(R.string.tab_battery, "🔋"),
+    DATA(R.string.tab_data, "📶"),
     APPS(R.string.tab_apps, "📦"),
     FILES(R.string.tab_files, "📂"),
 }
@@ -139,6 +141,12 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onLoad = viewModel::loadEnergy,
                         onRestrict = viewModel::setBackgroundRestricted,
                         onFreeze = viewModel::setFrozen,
+                    )
+                    Tab.DATA -> DataScreen(
+                        state = state,
+                        labels = viewModel.labels,
+                        onLoad = viewModel::loadData,
+                        onBlock = viewModel::setBackgroundDataBlocked,
                     )
                     Tab.APPS -> AppsScreen(
                         state = state,

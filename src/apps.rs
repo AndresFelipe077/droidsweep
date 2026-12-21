@@ -207,7 +207,7 @@ pub fn set_frozen(sh: &impl Shell, package: &str, frozen: bool) -> Result<()> {
     }
 }
 
-fn guard(sh: &impl Shell, package: &str) -> Result<()> {
+pub(crate) fn guard(sh: &impl Shell, package: &str) -> Result<()> {
     check_package_name(package)?;
     if protected_packages(sh).contains(package) || is_protected_prefix(package) {
         return Err(Error::CommandFailed(format!(
@@ -217,7 +217,7 @@ fn guard(sh: &impl Shell, package: &str) -> Result<()> {
     Ok(())
 }
 
-fn is_protected_prefix(package: &str) -> bool {
+pub(crate) fn is_protected_prefix(package: &str) -> bool {
     PROTECTED_PREFIXES.iter().any(|p| package.starts_with(p))
 }
 
