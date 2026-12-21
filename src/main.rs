@@ -8,6 +8,7 @@ use droidsweep::apps::{self, AppEntry};
 use droidsweep::battery::BatteryReport;
 use droidsweep::bloat;
 use droidsweep::device::{self, DeviceInfo};
+use droidsweep::dns::{self, DnsMode};
 use droidsweep::format::human_kb;
 use droidsweep::registry::Registry;
 use droidsweep::selection::parse_selection;
@@ -40,6 +41,7 @@ Uso:
   droidsweep grandes               lista archivos de más de 100 MB
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
+  droidsweep dns [proveedor|auto|anterior]  bloqueo de anuncios por DNS privado
   droidsweep shizuku               inicia Shizuku (para usar la app de droidsweep en el teléfono)
   droidsweep info                  información del teléfono
   droidsweep --version             versión";
@@ -430,6 +432,85 @@ fn cmd_apps(sh: &impl Shell) {
     }
 }
 
+/// Where the DNS setting before droidsweep's first change is kept.
+fn previous_dns_path() -> std::path::PathBuf {
+    Registry::default_path().with_file_name("dns-previous.txt")
+}
+
+fn cmd_dns(sh: &impl Shell, arg: Option<&str>) {
+    let current = dns::current(sh);
+    let previous_path = previous_dns_path();
+    let previous = std::fs::read_to_string(&previous_path)
+        .ok()
+        .and_then(|s| DnsMode::parse(s.trim()).ok());
+
+    let target = match arg {
+        Some(arg) => arg.to_string(),
+        None => {
+            println!("\n{BOLD}🛡️  Bloqueo de anuncios (DNS privado){RESET}");
+            println!("   Ahora: {}", current.describe());
+            println!(
+                "\n{GRAY}Bloquea anuncios y rastreadores en todas las apps y navegadores. Si usas una VPN"
+            );
+            println!("(como la app 1.1.1.1), la VPN tiene prioridad.{RESET}\n");
+            for (i, p) in dns::PROVIDERS.iter().enumerate() {
+                println!("  {}) {}: bloquea {}", i + 1, p.name, p.blocks);
+            }
+            println!("  a) Automático (sin bloqueo, como viene el teléfono)");
+            if let Some(prev) = previous.as_ref().filter(|p| **p != current) {
+                println!("  v) Volver al anterior: {}", prev.describe());
+            }
+            match ask("\nOpción (Enter = no cambiar): ").to_lowercase().as_str() {
+                "a" => "auto".to_string(),
+                "v" => "anterior".to_string(),
+                n => match n
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|i| dns::PROVIDERS.get(i.wrapping_sub(1)))
+                {
+                    Some(p) => p.id.to_string(),
+                    None => return,
+                },
+            }
+        }
+    };
+
+    let mode = match target.as_str() {
+        "anterior" => match previous {
+            Some(p) => p,
+            None => {
+                fail("No hay un DNS anterior guardado.");
+                return;
+            }
+        },
+        id => match dns::PROVIDERS.iter().find(|p| p.id == id) {
+            Some(p) => DnsMode::Hostname(p.hostname.to_string()),
+            None => match DnsMode::parse(id) {
+                Ok(m) => m,
+                Err(e) => {
+                    fail(&e.to_string());
+                    return;
+                }
+            },
+        },
+    };
+    if mode == current {
+        done(&format!("Ya está así: {}", mode.describe()));
+        return;
+    }
+    // Keep the user's own setting (e.g. a family filter) the first time we replace it.
+    if !previous_path.exists() && current.provider().is_none() {
+        if let Some(dir) = previous_path.parent() {
+            std::fs::create_dir_all(dir).ok();
+        }
+        std::fs::write(&previous_path, current.as_arg()).ok();
+    }
+    match dns::apply(sh, &mode) {
+        Ok(()) => done(&format!("DNS privado: {}", mode.describe())),
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
 fn cmd_shizuku(sh: &impl Shell) {
     if shizuku::is_running(sh) {
         done("Shizuku ya está en marcha.");
@@ -465,6 +546,7 @@ fn interactive(sh: &AdbShell) {
         println!("  9) Ver archivos grandes");
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
+        println!("  d) 🛡️ Bloqueo de anuncios (DNS)");
         println!("  s) Iniciar Shizuku (app del teléfono)");
         println!("  i) Info del teléfono");
         println!("  r) Reiniciar teléfono");
@@ -486,6 +568,7 @@ fn interactive(sh: &AdbShell) {
             "9" => cmd_large_files(sh),
             "b" => cmd_battery(sh),
             "a" => cmd_apps(sh),
+            "d" => cmd_dns(sh, None),
             "s" => cmd_shizuku(sh),
             "i" => show_info(sh),
             "r" => {
@@ -543,6 +626,7 @@ fn main() -> ExitCode {
         Some("bateria" | "batería") => cmd_battery(&sh),
         Some("apps") => cmd_apps(&sh),
         Some("shizuku") => cmd_shizuku(&sh),
+        Some("dns") => cmd_dns(&sh, args.get(1).map(String::as_str)),
         Some("info") => show_info(&sh),
         Some(other) => {
             eprintln!("Comando desconocido: {other}\n\n{HELP}");

@@ -2,23 +2,31 @@ package io.github.andresfelipe077.droidsweep.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.andresfelipe077.droidsweep.R
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
+import io.github.andresfelipe077.droidsweep.core.DnsStatus
 import io.github.andresfelipe077.droidsweep.core.humanKb
 import io.github.andresfelipe077.droidsweep.ui.UiState
 
@@ -32,6 +40,7 @@ fun HomeScreen(
     onAnimationScale: (String) -> Unit,
     onReapply: () -> Unit,
     onForget: () -> Unit,
+    onDns: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val idle = state.busy == null
@@ -55,6 +64,8 @@ fun HomeScreen(
                 Text("🧹 " + stringResource(R.string.quick_clean))
             }
         }
+
+        state.dns?.let { DnsCard(it, state.previousDns, idle, onDns) }
 
         SectionCard(stringResource(R.string.optimize), description = stringResource(R.string.optimize_desc)) {
             OutlinedButton(onClick = onOptimize, enabled = idle, modifier = Modifier.fillMaxWidth()) {
@@ -95,6 +106,64 @@ private fun DeviceCard(device: DeviceInfo) {
             stringResource(R.string.apps_count, device.packages, device.userPackages),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Filtering resolvers offered in the app (same list as the Rust core). */
+private enum class DnsProvider(val id: String, val hostname: String, val label: Int) {
+    ADGUARD("adguard", "dns.adguard-dns.com", R.string.dns_adguard),
+    ADGUARD_FAMILY("adguard-familia", "family.adguard-dns.com", R.string.dns_adguard_family),
+    MULLVAD("mullvad", "adblock.dns.mullvad.net", R.string.dns_mullvad),
+}
+
+@Composable
+private fun DnsCard(dns: DnsStatus, previous: String?, idle: Boolean, onDns: (String) -> Unit) {
+    // Changing away from a resolver the user set up themselves (e.g. a family filter) needs confirmation.
+    val isUserOwn = dns.providerId == null && dns.mode != "auto" && dns.mode != "off"
+    var pending by remember { mutableStateOf<String?>(null) }
+    val choose = { mode: String -> if (isUserOwn) pending = mode else onDns(mode) }
+
+    SectionCard("🛡️ " + stringResource(R.string.dns_title), description = stringResource(R.string.dns_desc)) {
+        Text(stringResource(R.string.dns_current, dns.description), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DnsProvider.entries.forEach { p ->
+                FilterChip(
+                    selected = dns.providerId == p.id,
+                    onClick = { choose(p.hostname) },
+                    enabled = idle,
+                    label = { Text(stringResource(p.label)) },
+                )
+            }
+            FilterChip(
+                selected = dns.mode == "auto",
+                onClick = { choose("auto") },
+                enabled = idle,
+                label = { Text(stringResource(R.string.dns_auto)) },
+            )
+        }
+        Text(
+            stringResource(R.string.dns_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (previous != null) {
+            OutlinedButton(onClick = { onDns(previous) }, enabled = idle) { Text(stringResource(R.string.dns_previous)) }
+        }
+    }
+
+    pending?.let { mode ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.dns_replace_title)) },
+            text = { Text(stringResource(R.string.dns_replace_text, dns.description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    onDns(mode)
+                }) { Text(stringResource(R.string.dns_replace_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

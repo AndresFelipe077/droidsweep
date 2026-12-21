@@ -13,9 +13,11 @@ import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
+import io.github.andresfelipe077.droidsweep.core.DnsStatus
 import io.github.andresfelipe077.droidsweep.core.LargeFile
 import io.github.andresfelipe077.droidsweep.core.humanKb
 import io.github.andresfelipe077.droidsweep.data.AppliedChangesStore
+import io.github.andresfelipe077.droidsweep.data.DnsStore
 import io.github.andresfelipe077.droidsweep.data.LostChanges
 import io.github.andresfelipe077.droidsweep.data.RemovedAppsStore
 import io.github.andresfelipe077.droidsweep.shizuku.ShizukuConnection
@@ -46,6 +48,9 @@ data class UiState(
     val battery: BatteryReport? = null,
     /** null = not loaded yet. */
     val apps: List<AppUsage>? = null,
+    val dns: DnsStatus? = null,
+    /** The user's own DNS before droidsweep replaced it, if different from the current one. */
+    val previousDns: String? = null,
     /** Restrictions/freezes applied with droidsweep that the system reverted. */
     val lostChanges: LostChanges? = null,
 )
@@ -55,6 +60,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val connection = ShizukuConnection(app)
     private val removedStore = RemovedAppsStore(app)
     private val appliedStore = AppliedChangesStore(app)
+    private val dnsStore = DnsStore(app)
     private val shellAgent = Agent(app)
     val labels = AppLabels(app)
 
@@ -83,7 +89,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDevice() = run(R.string.busy_working, silent = true) { agent ->
         val info = agent.deviceInfo()
         val scale = agent.animationScale()
-        _state.update { it.copy(device = info, animationScale = scale) }
+        val dns = agent.dnsStatus()
+        _state.update { it.copy(device = info, animationScale = scale, dns = dns, previousDns = previousDnsFor(dns)) }
         null
     }
 
@@ -178,6 +185,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val text = if (frozen) R.string.result_frozen else R.string.result_unfrozen
         string(text, labels.label(packageName))
     }
+
+    /** [mode]: `off`, `auto` or a hostname. */
+    fun setDns(mode: String) = run(R.string.busy_working) { agent ->
+        val before = agent.dnsStatus()
+        // Remember the user's own resolver (e.g. a family filter) the first time we replace it.
+        if (dnsStore.previous == null && before.providerId == null) dnsStore.previous = before.mode
+        agent.setDns(mode)
+        val now = agent.dnsStatus()
+        _state.update { it.copy(dns = now, previousDns = previousDnsFor(now)) }
+        string(R.string.result_dns, now.description)
+    }
+
+    private fun previousDnsFor(current: DnsStatus): String? = dnsStore.previous?.takeIf { it != current.mode }
 
     /** Detects restrictions/freezes that the system reverted (e.g. after an update). */
     private fun checkAppliedChanges() {

@@ -14,11 +14,12 @@ use droidsweep::apps;
 use droidsweep::battery::BatteryReport;
 use droidsweep::bloat::{self, Category};
 use droidsweep::device::{self, DeviceInfo};
+use droidsweep::dns::{self, DnsMode};
 use droidsweep::shell::{LocalShell, Shell};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
 anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
-freeze PKG on/off|state|version>";
+freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -204,6 +205,20 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
         ["large", mb] => match mb.parse::<u64>() {
             Ok(mb) if mb > 0 => ok(large_files(sh, mb)),
             _ => err(format!("invalid size: {mb}")),
+        },
+        ["dns-get"] => {
+            let mode = dns::current(sh);
+            let provider = mode.provider().map_or("null".to_string(), |p| json_str(p.id));
+            ok(format!(
+                "{{\"mode\":{},\"provider\":{},\"description\":{}}}",
+                json_str(mode.as_arg()),
+                provider,
+                json_str(&mode.describe())
+            ))
+        }
+        ["dns-set", value] => match DnsMode::parse(value) {
+            Ok(mode) => from_result(dns::apply(sh, &mode)),
+            Err(e) => err(e.to_string()),
         },
         ["battery"] => ok(battery_report(sh)),
         ["apps"] => ok(app_list(sh)),

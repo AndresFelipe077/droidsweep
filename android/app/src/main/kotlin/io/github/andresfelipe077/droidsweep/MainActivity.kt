@@ -131,6 +131,7 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onAnimationScale = viewModel::setAnimationScale,
                         onReapply = viewModel::reapplyLostChanges,
                         onForget = viewModel::forgetLostChanges,
+                        onDns = viewModel::setDns,
                     )
                     Tab.BATTERY -> BatteryScreen(
                         state = state,

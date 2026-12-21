@@ -58,6 +58,21 @@
     <string name="anim_fast">0.5×</string>
     <string name="anim_normal">Normal</string>
 
+    <!-- DNS ad blocking -->
+    <string name="dns_title">Bloqueo de anuncios</string>
+    <string name="dns_desc">Usa el DNS privado de Android para bloquear anuncios y rastreadores en todas las apps y navegadores. Si usas una VPN (como la app 1.1.1.1), la VPN tiene prioridad.</string>
+    <string name="dns_current">Ahora: %1$s</string>
+    <string name="dns_adguard">AdGuard</string>
+    <string name="dns_adguard_family">AdGuard Familiar</string>
+    <string name="dns_mullvad">Mullvad</string>
+    <string name="dns_auto">Sin bloqueo</string>
+    <string name="dns_previous">Volver al anterior</string>
+    <string name="dns_help">AdGuard: anuncios y rastreadores. AdGuard Familiar: además, contenido para adultos. Mullvad: anuncios y rastreadores, sin registros.</string>
+    <string name="dns_replace_title">¿Reemplazar tu DNS actual?</string>
+    <string name="dns_replace_text">Ahora usas %1$s. Se guardará para que puedas volver a él con \"Volver al anterior\".</string>
+    <string name="dns_replace_confirm">Reemplazar</string>
+    <string name="result_dns">DNS privado: %1$s</string>
+
     <!-- Apps -->
     <string name="bloat_title">Bloatware encontrado</string>
     <string name="bloat_desc">Se quitan solo para tu usuario: nada del sistema se borra y puedes restaurarlas cuando quieras.</string>

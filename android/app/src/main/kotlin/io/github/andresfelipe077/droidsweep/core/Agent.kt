@@ -39,6 +39,10 @@ class Agent(context: Context) {
     fun setBackgroundRestricted(packageName: String, restricted: Boolean) {
         call("restrict", packageName, if (restricted) "on" else "off")
     }
+    fun dnsStatus(): DnsStatus = DnsStatus.fromJson(call("dns-get"))
+    /** [mode]: `off`, `auto` or a hostname. */
+    fun setDns(mode: String) { call("dns-set", mode) }
+
     data class AppliedState(val restricted: Set<String>, val frozen: Set<String>, val installed: Set<String>)
 
     /** Packages currently restricted, frozen and installed (cheap compared to [apps]). */

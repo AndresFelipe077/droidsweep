@@ -36,6 +36,7 @@ Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. N
 | 📂 **Large files** | Lists files over 100 MB so you can decide what to delete (read-only) |
 | 🔋 **Battery report** | Battery health and temperature, and which apps drained the most since the last charge (foreground vs background) |
 | 💤 **Background limits** | Restrict apps from running in the background (Android's "Restricted" battery mode + standby bucket) |
+| 🛡️ **Ad blocking** | System-wide ad and tracker blocking through Private DNS (AdGuard, AdGuard Family, Mullvad); your previous DNS is kept so you can go back |
 | 🧊 **Freeze apps** | Disable apps you rarely use: no RAM or battery use, data kept, one tap to unfreeze |
 
 ### Safe by design
@@ -75,6 +76,7 @@ droidsweep grandes             # list files > 100 MB
 droidsweep bateria             # battery health + top consumers
 droidsweep apps                # limit background / freeze apps
 droidsweep shizuku             # start Shizuku over USB for the Android app
+droidsweep dns adguard         # ad blocking via Private DNS (adguard, adguard-familia, mullvad, auto, anterior)
 droidsweep info                # device summary
 ```
 
@@ -128,6 +130,8 @@ src/                  core library + CLI
 ├── bloat.rs      bloatware catalogue
 ├── battery.rs    battery health + per-app consumption (batterystats)
 ├── apps.rs       app usage, background restriction, freezing
+├── dns.rs        Private DNS ad blocking
+├── shizuku.rs    start Shizuku over ADB
 ├── registry.rs   removed-apps registry
 └── main.rs       CLI / interactive menu (the only part that does user I/O)
 agent/                droidsweep-agent: on-device executable with a JSON protocol

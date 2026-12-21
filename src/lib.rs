@@ -17,6 +17,7 @@ pub mod apps;
 pub mod battery;
 pub mod bloat;
 pub mod device;
+pub mod dns;
 pub mod error;
 pub mod format;
 pub mod registry;

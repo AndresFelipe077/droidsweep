@@ -132,6 +132,19 @@ data class AppUsage(
     }
 }
 
+/** Private DNS setting: [mode] is `off`, `auto` or a hostname. */
+data class DnsStatus(val mode: String, val providerId: String?, val description: String) {
+    companion object {
+        fun fromJson(json: String): DnsStatus = JSONObject(json).run {
+            DnsStatus(
+                mode = getString("mode"),
+                providerId = if (isNull("provider")) null else getString("provider"),
+                description = getString("description"),
+            )
+        }
+    }
+}
+
 private fun JSONObject.optIntOrNull(name: String): Int? = if (isNull(name)) null else getInt(name)
 
 private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }

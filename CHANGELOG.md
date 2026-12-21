@@ -22,6 +22,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   notification after a reboot, `droidsweep shizuku` to start it over USB, and detection of
   restrictions/freezes reverted by the system with one-tap reapply.
 
+- Ad blocking through Private DNS (CLI `dns`, app Home card): AdGuard, AdGuard Family or Mullvad.
+  A resolver the user set up themselves (e.g. a family filter) is saved before replacing it and
+  can be restored with one tap; replacing it asks for confirmation in the app.
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 
