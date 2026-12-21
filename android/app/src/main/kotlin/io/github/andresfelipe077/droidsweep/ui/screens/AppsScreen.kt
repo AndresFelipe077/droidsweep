@@ -51,7 +51,9 @@ fun AppsScreen(
     val idle = state.busy == null
     var confirming by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { if (state.bloat == null) onScan() }
+    // Scan once on first open; if another task is running, wait until it finishes.
+    val idleAndUnscanned = state.bloat == null && idle
+    LaunchedEffect(idleAndUnscanned) { if (idleAndUnscanned) onScan() }
 
     LazyColumn(
         modifier,
