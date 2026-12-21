@@ -39,6 +39,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   APN, with plain-language findings. Fixes: radio reset, temporary LTE-only (restores the exact
   previous network types), mobile data toggle and an internet test over the mobile interface.
 
+### Performance
+- Smooth scrolling in long app lists: icons are loaded off the main thread and prefetched with
+  the data, filters are memoized and list items declare a content type. Release builds use R8
+  and ship Compose baseline profiles (`profileinstaller`). On a Redmi 14C the 99th-percentile
+  frame time went from 81 ms to 11 ms.
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 

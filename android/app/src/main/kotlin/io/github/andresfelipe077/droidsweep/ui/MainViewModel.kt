@@ -180,7 +180,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val media = agent.mediaFolders(days)
         val apks = agent.apkFiles()
         val sizes = agent.appSizes()
-        sizes.forEach { labels.label(it.packageName) }
+        labels.prefetch(sizes.take(15).map { it.packageName })
         _state.update { it.copy(media = media, mediaDays = days, apks = apks, appSizes = sizes) }
         null
     }
@@ -220,8 +220,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadEnergy() = run(R.string.busy_analyzing) { agent ->
         val report = agent.batteryReport()
         val apps = agent.apps()
-        // Resolve names off the main thread so the list can be sorted and searched by label.
-        apps.forEach { labels.label(it.packageName) }
+        // Resolve names and icons off the main thread so the list scrolls without loading.
+        labels.prefetch(apps.map { it.packageName })
         _state.update { it.copy(battery = report, apps = apps) }
         null
     }
@@ -245,7 +245,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadData() = run(R.string.busy_analyzing) { agent ->
         _state.update { it.copy(connectivity = agent.connectivity()) }
         val data = agent.dataUsage(DATA_DAYS)
-        data.forEach { labels.label(it.packageName) }
+        labels.prefetch(data.map { it.packageName })
         _state.update { it.copy(data = data) }
         null
     }

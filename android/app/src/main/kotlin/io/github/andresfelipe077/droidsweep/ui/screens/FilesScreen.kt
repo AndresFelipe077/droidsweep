@@ -185,7 +185,7 @@ fun FilesScreen(state: UiState, labels: AppLabels, actions: StorageActions, modi
             item {
                 SectionCard("📊 " + stringResource(R.string.storage_apps_title), description = stringResource(R.string.storage_apps_desc)) {}
             }
-            items(sizes.take(15), key = { "size:" + it.packageName }) { app ->
+            items(sizes.take(15), key = { "size:" + it.packageName }, contentType = { "app" }) { app ->
                 Row(
                     Modifier
                         .fillMaxWidth()

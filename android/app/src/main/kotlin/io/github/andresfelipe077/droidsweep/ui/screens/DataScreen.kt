@@ -68,7 +68,7 @@ fun DataScreen(
     LaunchedEffect(needsLoad) { if (needsLoad) onLoad() }
 
     val data = state.data.orEmpty()
-    val visible = data.filter(filter.matches)
+    val visible = remember(data, filter) { data.filter(filter.matches) }
     val context = LocalContext.current
     val size = { bytes: Long -> Formatter.formatShortFileSize(context, bytes) }
 
@@ -108,7 +108,7 @@ fun DataScreen(
             if (visible.isEmpty()) {
                 item { Text(stringResource(R.string.filter_empty), Modifier.padding(8.dp)) }
             }
-            items(visible, key = { it.packageName }) { app ->
+            items(visible, key = { it.packageName }, contentType = { "app" }) { app ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(app.packageName, labels)
                     Spacer(Modifier.width(12.dp))

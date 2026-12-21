@@ -26,8 +26,23 @@ android {
         }
     }
 
+    // Release signing comes from the environment (CI secrets or a local keystore). Without it,
+    // release builds use the debug key so they can be installed over a debug build for testing.
+    val releaseKeystore = System.getenv("DROIDSWEEP_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("DROIDSWEEP_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("DROIDSWEEP_KEY_ALIAS")
+                keyPassword = System.getenv("DROIDSWEEP_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             optimization {
                 enable = true
             }
@@ -118,6 +133,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // Applies the baseline profiles shipped by Compose so lists scroll smoothly from the first run.
+    implementation(libs.androidx.profileinstaller)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     // Real org.json for JVM unit tests (android.jar only ships stubs).

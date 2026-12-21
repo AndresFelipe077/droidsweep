@@ -27,12 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +41,8 @@ import io.github.andresfelipe077.droidsweep.core.AppLabels
 import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.ui.UiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Apps using at least this much in the background are worth a look. */
 private const val WASTE_THRESHOLD_MAH = 5.0
@@ -69,7 +71,8 @@ fun BatteryScreen(
     val needsLoad = state.battery == null && idle
     LaunchedEffect(needsLoad) { if (needsLoad) onLoad() }
 
-    val visibleApps = state.apps.orEmpty().filter(filter.matches)
+    val visibleApps = remember(state.apps, filter) { state.apps.orEmpty().filter(filter.matches) }
+    val filterCounts = remember(state.apps) { AppFilter.entries.associateWith { f -> state.apps.orEmpty().count(f.matches) } }
 
     LazyColumn(
         modifier,
@@ -89,7 +92,7 @@ fun BatteryScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AppFilter.entries.forEach { f ->
-                            val count = state.apps.count(f.matches)
+                            val count = filterCounts[f] ?: 0
                             FilterChip(
                                 selected = filter == f,
                                 onClick = { filter = f },
@@ -102,7 +105,7 @@ fun BatteryScreen(
             if (visibleApps.isEmpty()) {
                 item { Text(stringResource(R.string.filter_empty), Modifier.padding(8.dp)) }
             }
-            items(visibleApps, key = { it.packageName }) { app ->
+            items(visibleApps, key = { it.packageName }, contentType = { "app" }) { app ->
                 AppRow(
                     app = app,
                     labels = labels,
@@ -248,11 +251,13 @@ private fun describe(app: AppUsage): String {
 
 @Composable
 internal fun AppIcon(packageName: String, labels: AppLabels) {
-    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
-    val icon = remember(packageName) { labels.icon(packageName, sizePx) }
+    val icon by produceState(initialValue = labels.cachedIcon(packageName), packageName) {
+        if (value == null) value = withContext(Dispatchers.IO) { labels.loadIcon(packageName) }
+    }
     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-        if (icon != null) {
-            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
+        val bitmap = icon
+        if (bitmap != null) {
+            Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(40.dp))
         } else {
             Text("📦")
         }

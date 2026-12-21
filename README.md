@@ -111,7 +111,7 @@ app clear other apps' caches or remove preinstalled apps, so droidsweep uses
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 cargo install cargo-ndk
 cd android
-./gradlew assembleDebug          # also compiles droidsweep-agent with cargo-ndk
+./gradlew assembleDebug        # or assembleRelease: optimized, much smoother          # also compiles droidsweep-agent with cargo-ndk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
