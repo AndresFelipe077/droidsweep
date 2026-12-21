@@ -39,6 +39,15 @@ class Agent(context: Context) {
     fun setBackgroundRestricted(packageName: String, restricted: Boolean) {
         call("restrict", packageName, if (restricted) "on" else "off")
     }
+    fun mediaFolders(days: Int): List<MediaFolder> = MediaFolder.listFromJson(call("media", days.toString()))
+    /** Returns the bytes freed. */
+    fun cleanMedia(path: String, days: Int): Long = call("media-clean", path, days.toString()).toLong()
+    fun apkFiles(): List<StoredFile> = StoredFile.listFromJson(call("apks"))
+    fun duplicates(): List<DuplicateGroup> = DuplicateGroup.listFromJson(call("dups"))
+    fun appSizes(): List<AppSize> = AppSize.listFromJson(call("app-sizes"))
+    /** Returns the bytes freed. */
+    fun deleteFiles(paths: List<String>): Long = call("delete", *paths.toTypedArray()).toLong()
+
     fun dataUsage(days: Int): List<AppData> = AppData.listFromJson(call("data", days.toString()))
     fun setBackgroundDataBlocked(packageName: String, blocked: Boolean) {
         call("data-block", packageName, if (blocked) "on" else "off")

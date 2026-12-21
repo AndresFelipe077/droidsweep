@@ -25,5 +25,6 @@ pub mod registry;
 pub mod selection;
 pub mod shell;
 pub mod shizuku;
+pub mod storage;
 
 pub use error::{Error, Result};

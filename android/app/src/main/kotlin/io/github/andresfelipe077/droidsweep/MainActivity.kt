@@ -40,6 +40,7 @@ import io.github.andresfelipe077.droidsweep.ui.screens.DataScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.FilesScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.HomeScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.SetupScreen
+import io.github.andresfelipe077.droidsweep.ui.screens.StorageActions
 import io.github.andresfelipe077.droidsweep.ui.theme.DroidsweepTheme
 
 class MainActivity : ComponentActivity() {
@@ -156,7 +157,20 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onRemove = viewModel::removeSelected,
                         onRestore = viewModel::restore,
                     )
-                    Tab.FILES -> FilesScreen(state = state, onScan = viewModel::scanLargeFiles)
+                    Tab.FILES -> FilesScreen(
+                        state = state,
+                        labels = viewModel.labels,
+                        actions = remember(viewModel) {
+                            StorageActions(
+                                onAnalyze = viewModel::analyzeStorage,
+                                onCleanMedia = viewModel::cleanMedia,
+                                onDeleteApk = viewModel::deleteApk,
+                                onScanDuplicates = viewModel::scanDuplicates,
+                                onDeleteCopies = viewModel::deleteDuplicateCopies,
+                                onScanLarge = viewModel::scanLargeFiles,
+                            )
+                        },
+                    )
                 }
             }
         }

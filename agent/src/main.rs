@@ -17,10 +17,11 @@ use droidsweep::device::{self, DeviceInfo};
 use droidsweep::dns::{self, DnsMode};
 use droidsweep::network;
 use droidsweep::shell::{LocalShell, Shell};
+use droidsweep::storage::{self, StoredFile};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
 anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
-freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|version>";
+freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|media DAYS|media-clean PATH DAYS|apks|dups|delete PATH…|app-sizes|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -119,6 +120,70 @@ fn large_files(sh: &impl Shell, min_mb: u64) -> String {
 
 fn opt_num<T: std::fmt::Display>(v: Option<T>) -> String {
     v.map_or("null".to_string(), |v| v.to_string())
+}
+
+fn file_json(f: &StoredFile) -> String {
+    format!(
+        "{{\"path\":{},\"sizeBytes\":{},\"modified\":{}}}",
+        json_str(&f.path),
+        f.size_bytes,
+        f.modified
+    )
+}
+
+fn files_json(files: &[StoredFile]) -> String {
+    format!("[{}]", files.iter().map(file_json).collect::<Vec<_>>().join(","))
+}
+
+fn media_json(sh: &impl Shell, days: u32) -> String {
+    let items: Vec<String> = storage::media_folders(sh, days)
+        .iter()
+        .map(|f| {
+            format!(
+                "{{\"app\":{},\"kind\":{},\"path\":{},\"sizeBytes\":{},\"files\":{},\"oldBytes\":{},\"oldFiles\":{}}}",
+                json_str(f.app),
+                json_str(f.kind),
+                json_str(&f.path),
+                f.size_bytes,
+                f.files,
+                f.old_bytes,
+                f.old_files
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+fn dups_json(sh: &impl Shell) -> String {
+    let items: Vec<String> = storage::duplicates(sh, 1024)
+        .iter()
+        .take(50)
+        .map(|g| {
+            format!(
+                "{{\"sizeBytes\":{},\"files\":{}}}",
+                g.size_bytes,
+                files_json(&g.files)
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+fn app_sizes_json(sh: &impl Shell) -> String {
+    let items: Vec<String> = storage::app_sizes(sh)
+        .iter()
+        .take(40)
+        .map(|a| {
+            format!(
+                "{{\"package\":{},\"appBytes\":{},\"dataBytes\":{},\"cacheBytes\":{}}}",
+                json_str(&a.package),
+                a.app_bytes,
+                a.data_bytes,
+                a.cache_bytes
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 fn data_usage(sh: &impl Shell, days: u32) -> String {
@@ -242,6 +307,27 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
         },
         ["battery"] => ok(battery_report(sh)),
         ["apps"] => ok(app_list(sh)),
+        ["media", days] => match days.parse::<u32>() {
+            Ok(days) => ok(media_json(sh, days)),
+            Err(_) => err(USAGE),
+        },
+        ["media-clean", path, days] => match days.parse::<u32>() {
+            Ok(days) => match storage::delete_old_media(sh, path, days) {
+                Ok(freed) => ok(freed.to_string()),
+                Err(e) => err(e.to_string()),
+            },
+            Err(_) => err(USAGE),
+        },
+        ["apks"] => ok(files_json(&storage::apk_files(sh))),
+        ["dups"] => ok(dups_json(sh)),
+        ["delete", paths @ ..] if !paths.is_empty() => {
+            let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
+            match storage::delete_files(sh, &paths) {
+                Ok(freed) => ok(freed.to_string()),
+                Err(e) => err(e.to_string()),
+            }
+        }
+        ["app-sizes"] => ok(app_sizes_json(sh)),
         ["data", days] => match days.parse::<u32>() {
             Ok(days) => ok(data_usage(sh, days)),
             Err(_) => err(USAGE),

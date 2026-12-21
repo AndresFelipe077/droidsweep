@@ -14,6 +14,7 @@ use droidsweep::network::{self, human_bytes};
 use droidsweep::registry::Registry;
 use droidsweep::selection::parse_selection;
 use droidsweep::shell::{self, AdbShell, Shell};
+use droidsweep::storage;
 use droidsweep::{shizuku, Error};
 
 mod style {
@@ -42,6 +43,7 @@ Uso:
   droidsweep grandes               lista archivos de más de 100 MB
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
+  droidsweep almacenamiento        medios de WhatsApp/Telegram, APKs, duplicados y apps pesadas
   droidsweep datos                 datos móviles por app y bloqueo en 2º plano
   droidsweep dns [proveedor|auto|anterior]  bloqueo de anuncios por DNS privado
   droidsweep shizuku               inicia Shizuku (para usar la app de droidsweep en el teléfono)
@@ -434,6 +436,144 @@ fn cmd_apps(sh: &impl Shell) {
     }
 }
 
+fn cmd_storage(sh: &impl Shell) {
+    loop {
+        println!("\n{BOLD}💾 Análisis de almacenamiento{RESET}");
+        println!("  1) Medios de WhatsApp y Telegram");
+        println!("  2) APKs olvidados");
+        println!("  3) Archivos duplicados");
+        println!("  4) Apps que más ocupan");
+        println!("  Enter) Salir");
+        match ask("> ").as_str() {
+            "1" => storage_media(sh),
+            "2" => storage_files(sh, "APKs", storage::apk_files(sh)),
+            "3" => storage_duplicates(sh),
+            "4" => storage_apps(sh),
+            _ => return,
+        }
+    }
+}
+
+fn storage_media(sh: &impl Shell) {
+    let days: u32 = ask("Antigüedad en días para \"antiguos\" (Enter = 90, 0 = todo): ")
+        .parse()
+        .unwrap_or(90);
+    step("Midiendo carpetas de medios…");
+    let folders = storage::media_folders(sh, days);
+    if folders.is_empty() {
+        done("No encontré medios de WhatsApp ni Telegram.");
+        return;
+    }
+    println!("\n  {GRAY}#   total      archivos  antiguos            carpeta{RESET}");
+    for (i, f) in folders.iter().enumerate() {
+        println!(
+            "  {:>2}) {:>9}  {:>8}  {:>9} ({:>5})  {} · {}",
+            i + 1,
+            human_bytes(f.size_bytes),
+            f.files,
+            human_bytes(f.old_bytes),
+            f.old_files,
+            f.app,
+            f.kind
+        );
+    }
+    let chosen = parse_selection(
+        &ask(&format!(
+            "\n¿De qué carpetas borro los archivos de más de {days} días? (Enter = ninguna): "
+        )),
+        folders.len(),
+    );
+    if chosen.is_empty() || !confirm("Se borrarán para siempre (no van a la papelera). ¿Continuar?") {
+        return;
+    }
+    for f in chosen.into_iter().map(|i| &folders[i]) {
+        match storage::delete_old_media(sh, &f.path, days) {
+            Ok(freed) => done(&format!(
+                "{} · {}: {} liberados",
+                f.app,
+                f.kind,
+                human_bytes(freed)
+            )),
+            Err(e) => fail(&e.to_string()),
+        }
+    }
+}
+
+fn storage_files(sh: &impl Shell, what: &str, files: Vec<storage::StoredFile>) {
+    if files.is_empty() {
+        done(&format!("No encontré {what}."));
+        return;
+    }
+    for (i, f) in files.iter().enumerate() {
+        println!("  {:>2}) {:>9}  {}", i + 1, human_bytes(f.size_bytes), f.path);
+    }
+    let chosen = parse_selection(
+        &ask("\n¿Cuáles borro? (ej: 1,3 o todos; Enter = ninguno): "),
+        files.len(),
+    );
+    if chosen.is_empty() || !confirm("Se borrarán para siempre. ¿Continuar?") {
+        return;
+    }
+    let paths: Vec<String> = chosen.into_iter().map(|i| files[i].path.clone()).collect();
+    match storage::delete_files(sh, &paths) {
+        Ok(freed) => done(&format!("{} liberados", human_bytes(freed))),
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
+fn storage_duplicates(sh: &impl Shell) {
+    step("Buscando duplicados de más de 1 MB (puede tardar)…");
+    let groups: Vec<_> = storage::duplicates(sh, 1024).into_iter().take(30).collect();
+    if groups.is_empty() {
+        done("No encontré archivos duplicados.");
+        return;
+    }
+    for (i, g) in groups.iter().enumerate() {
+        println!(
+            "\n  {:>2}) {} × {} copias",
+            i + 1,
+            human_bytes(g.size_bytes),
+            g.files.len()
+        );
+        println!("      {GREEN}conservar{RESET} {}", g.files[0].path);
+        for f in &g.files[1..] {
+            println!("      {RED}borrar{RESET}    {}", f.path);
+        }
+    }
+    let wasted: u64 = groups.iter().map(storage::DuplicateGroup::wasted_bytes).sum();
+    println!("\n  Se pueden liberar {}.", human_bytes(wasted));
+    let chosen = parse_selection(
+        &ask("¿En qué grupos borro las copias? (ej: 1,3 o todos): "),
+        groups.len(),
+    );
+    if chosen.is_empty() || !confirm("Se borrarán las copias marcadas. ¿Continuar?") {
+        return;
+    }
+    let paths: Vec<String> = chosen
+        .into_iter()
+        .flat_map(|i| groups[i].files[1..].iter().map(|f| f.path.clone()))
+        .collect();
+    match storage::delete_files(sh, &paths) {
+        Ok(freed) => done(&format!("{} liberados", human_bytes(freed))),
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
+fn storage_apps(sh: &impl Shell) {
+    println!("\n  {GRAY}total      app        datos      caché      paquete{RESET}");
+    for a in storage::app_sizes(sh).iter().take(25) {
+        println!(
+            "  {:>9}  {:>9}  {:>9}  {:>9}  {}",
+            human_bytes(a.total_bytes()),
+            human_bytes(a.app_bytes),
+            human_bytes(a.data_bytes),
+            human_bytes(a.cache_bytes),
+            a.package
+        );
+    }
+    println!("{GRAY}  Datos de Android, se actualizan cada cierto tiempo.{RESET}");
+}
+
 fn cmd_data(sh: &impl Shell) {
     loop {
         step("Midiendo el uso de datos de los últimos 30 días…");
@@ -595,6 +735,7 @@ fn interactive(sh: &AdbShell) {
         println!("  9) Ver archivos grandes");
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
+        println!("  e) 💾 Análisis de almacenamiento");
         println!("  m) 📶 Datos móviles por app");
         println!("  d) 🛡️ Bloqueo de anuncios (DNS)");
         println!("  s) Iniciar Shizuku (app del teléfono)");
@@ -618,6 +759,7 @@ fn interactive(sh: &AdbShell) {
             "9" => cmd_large_files(sh),
             "b" => cmd_battery(sh),
             "a" => cmd_apps(sh),
+            "e" => cmd_storage(sh),
             "m" => cmd_data(sh),
             "d" => cmd_dns(sh, None),
             "s" => cmd_shizuku(sh),
@@ -678,6 +820,7 @@ fn main() -> ExitCode {
         Some("apps") => cmd_apps(&sh),
         Some("shizuku") => cmd_shizuku(&sh),
         Some("datos") => cmd_data(&sh),
+        Some("almacenamiento") => cmd_storage(&sh),
         Some("dns") => cmd_dns(&sh, args.get(1).map(String::as_str)),
         Some("info") => show_info(&sh),
         Some(other) => {

@@ -13,6 +13,10 @@ import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.AppData
+import io.github.andresfelipe077.droidsweep.core.AppSize
+import io.github.andresfelipe077.droidsweep.core.DuplicateGroup
+import io.github.andresfelipe077.droidsweep.core.MediaFolder
+import io.github.andresfelipe077.droidsweep.core.StoredFile
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
 import io.github.andresfelipe077.droidsweep.core.DnsStatus
 import io.github.andresfelipe077.droidsweep.core.LargeFile
@@ -45,6 +49,12 @@ data class UiState(
     val removed: List<String> = emptyList(),
     /** null = not scanned yet. */
     val largeFiles: List<LargeFile>? = null,
+    /** Storage analysis; null = not scanned yet. */
+    val media: List<MediaFolder>? = null,
+    val mediaDays: Int = 90,
+    val apks: List<StoredFile>? = null,
+    val duplicates: List<DuplicateGroup>? = null,
+    val appSizes: List<AppSize>? = null,
     /** null = not loaded yet. */
     val battery: BatteryReport? = null,
     /** null = not loaded yet. */
@@ -163,6 +173,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(largeFiles = agent.largeFiles(100)) }
         null
     }
+
+    fun analyzeStorage(days: Int = _state.value.mediaDays) = run(R.string.busy_scanning) { agent ->
+        val media = agent.mediaFolders(days)
+        val apks = agent.apkFiles()
+        val sizes = agent.appSizes()
+        sizes.forEach { labels.label(it.packageName) }
+        _state.update { it.copy(media = media, mediaDays = days, apks = apks, appSizes = sizes) }
+        null
+    }
+
+    fun cleanMedia(folder: MediaFolder) = run(R.string.busy_cleaning) { agent ->
+        val days = _state.value.mediaDays
+        val freed = agent.cleanMedia(folder.path, days)
+        _state.update { it.copy(media = agent.mediaFolders(days), duplicates = null) }
+        string(R.string.result_freed_bytes, size(freed))
+    }
+
+    fun scanDuplicates() = run(R.string.busy_scanning) { agent ->
+        _state.update { it.copy(duplicates = agent.duplicates()) }
+        null
+    }
+
+    fun deleteApk(file: StoredFile) = run(R.string.busy_cleaning) { agent ->
+        val freed = agent.deleteFiles(listOf(file.path))
+        _state.update { it.copy(apks = agent.apkFiles()) }
+        string(R.string.result_freed_bytes, size(freed))
+    }
+
+    fun deleteDuplicateCopies(group: DuplicateGroup) = run(R.string.busy_cleaning) { agent ->
+        val freed = agent.deleteFiles(group.files.drop(1).map { it.path })
+        _state.update { s -> s.copy(duplicates = s.duplicates?.minus(group)) }
+        string(R.string.result_freed_bytes, size(freed))
+    }
+
+    private fun size(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(getApplication(), bytes)
 
     fun loadEnergy() = run(R.string.busy_analyzing) { agent ->
         val report = agent.batteryReport()

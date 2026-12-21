@@ -36,6 +36,7 @@ Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. N
 | 📂 **Large files** | Lists files over 100 MB so you can decide what to delete (read-only) |
 | 🔋 **Battery report** | Battery health and temperature, and which apps drained the most since the last charge (foreground vs background) |
 | 💤 **Background limits** | Restrict apps from running in the background (Android's "Restricted" battery mode + standby bucket) |
+| 💾 **Storage analysis** | WhatsApp/Telegram media by folder with "delete older than N days", forgotten APKs, duplicate files (size + MD5, keeps the camera original) and real app sizes |
 | 📶 **Mobile data** | Mobile and Wi-Fi data per app over the last 30 days, and blocking background mobile data per app |
 | 🛡️ **Ad blocking** | System-wide ad and tracker blocking through Private DNS (AdGuard, AdGuard Family, Mullvad); your previous DNS is kept so you can go back |
 | 🧊 **Freeze apps** | Disable apps you rarely use: no RAM or battery use, data kept, one tap to unfreeze |
@@ -77,6 +78,7 @@ droidsweep grandes             # list files > 100 MB
 droidsweep bateria             # battery health + top consumers
 droidsweep apps                # limit background / freeze apps
 droidsweep shizuku             # start Shizuku over USB for the Android app
+droidsweep almacenamiento      # messaging media, APKs, duplicates, app sizes
 droidsweep datos               # mobile data per app, block background data
 droidsweep dns adguard         # ad blocking via Private DNS (adguard, adguard-familia, mullvad, auto, anterior)
 droidsweep info                # device summary
@@ -134,6 +136,7 @@ src/                  core library + CLI
 ├── apps.rs       app usage, background restriction, freezing
 ├── dns.rs        Private DNS ad blocking
 ├── network.rs    data usage per app, background data restriction
+├── storage.rs    messaging media, APKs, duplicates, app sizes
 ├── shizuku.rs    start Shizuku over ADB
 ├── registry.rs   removed-apps registry
 └── main.rs       CLI / interactive menu (the only part that does user I/O)

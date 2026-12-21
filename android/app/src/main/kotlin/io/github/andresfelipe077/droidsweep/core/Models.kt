@@ -68,6 +68,62 @@ data class LargeFile(val sizeKb: Long, val path: String) {
     }
 }
 
+data class StoredFile(val path: String, val sizeBytes: Long, val modified: Long) {
+    /** Path relative to shared storage; the core always reports `/sdcard/...` paths. */
+    @SuppressLint("SdCardPath")
+    val displayPath: String = path.removePrefix("/sdcard/")
+
+    companion object {
+        fun fromJson(o: JSONObject) = StoredFile(o.getString("path"), o.getLong("sizeBytes"), o.getLong("modified"))
+        fun listFromJson(json: String): List<StoredFile> = JSONArray(json).objects().map(::fromJson)
+    }
+}
+
+data class MediaFolder(
+    val app: String,
+    val kind: String,
+    val path: String,
+    val sizeBytes: Long,
+    val files: Int,
+    val oldBytes: Long,
+    val oldFiles: Int,
+) {
+    companion object {
+        fun listFromJson(json: String): List<MediaFolder> = JSONArray(json).objects().map {
+            MediaFolder(
+                app = it.getString("app"),
+                kind = it.getString("kind"),
+                path = it.getString("path"),
+                sizeBytes = it.getLong("sizeBytes"),
+                files = it.getInt("files"),
+                oldBytes = it.getLong("oldBytes"),
+                oldFiles = it.getInt("oldFiles"),
+            )
+        }
+    }
+}
+
+/** Identical files; `files[0]` is the copy worth keeping. */
+data class DuplicateGroup(val sizeBytes: Long, val files: List<StoredFile>) {
+    val wastedBytes: Long get() = sizeBytes * (files.size - 1)
+
+    companion object {
+        fun listFromJson(json: String): List<DuplicateGroup> = JSONArray(json).objects().map { o ->
+            DuplicateGroup(o.getLong("sizeBytes"), o.getJSONArray("files").objects().map(StoredFile::fromJson))
+        }
+    }
+}
+
+data class AppSize(val packageName: String, val appBytes: Long, val dataBytes: Long, val cacheBytes: Long) {
+    val totalBytes: Long get() = appBytes + dataBytes
+
+    companion object {
+        fun listFromJson(json: String): List<AppSize> = JSONArray(json).objects().map {
+            AppSize(it.getString("package"), it.getLong("appBytes"), it.getLong("dataBytes"), it.getLong("cacheBytes"))
+        }
+    }
+}
+
 data class AppPower(val packageName: String, val totalMah: Double, val foregroundMah: Double, val backgroundMah: Double)
 
 data class BatteryReport(

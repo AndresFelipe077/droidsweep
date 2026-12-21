@@ -105,6 +105,35 @@
     <string name="confirm">Quitar</string>
 
     <!-- Files -->
+    <string name="storage_media_title">WhatsApp y Telegram</string>
+    <string name="storage_media_desc">Videos, documentos y notas de voz que se acumulan en los chats. Borra solo los antiguos de las carpetas que elijas.</string>
+    <string name="storage_media_none">No hay medios de WhatsApp ni Telegram.</string>
+    <string name="storage_media_row">%1$s · %2$d archivos · %3$s antiguos</string>
+    <string name="storage_age_30">+30 días</string>
+    <string name="storage_age_90">+90 días</string>
+    <string name="storage_age_365">+1 año</string>
+    <string name="storage_age_all">Todo</string>
+    <string name="storage_delete_old">Borrar antiguos</string>
+    <string name="storage_delete_all">Borrar todo</string>
+    <string name="storage_media_confirm">Se borrarán %1$d archivos (%2$s) de %3$s. No van a la papelera y desaparecerán también de los chats.</string>
+    <string name="storage_apks_title">APKs olvidados</string>
+    <string name="storage_apks_desc">Instaladores que ya no necesitas una vez instalada la app.</string>
+    <string name="storage_apks_none">No hay APKs guardados.</string>
+    <string name="storage_dups_title">Archivos duplicados</string>
+    <string name="storage_dups_desc">Archivos idénticos de más de 1 MB. Se conserva una copia (la de la cámara o la más antigua).</string>
+    <string name="storage_dups_scan">Buscar duplicados</string>
+    <string name="storage_dups_none">No hay archivos duplicados.</string>
+    <string name="storage_dups_total">%1$d grupos · se pueden liberar %2$s</string>
+    <string name="storage_dups_group">%1$s × %2$d copias</string>
+    <string name="storage_keep">Conservar: %1$s</string>
+    <string name="storage_delete_copies">Borrar copias</string>
+    <string name="storage_apps_title">Apps que más ocupan</string>
+    <string name="storage_apps_desc">Tamaño de la app más sus datos, según Android (se actualiza cada cierto tiempo). Toca una app para abrir su información.</string>
+    <string name="storage_app_row">%1$s · caché %2$s</string>
+    <string name="storage_delete">Borrar</string>
+    <string name="storage_confirm_title">¿Borrar para siempre?</string>
+    <string name="storage_files_confirm">Se borrarán %1$d archivos (%2$s). No van a la papelera.</string>
+    <string name="result_freed_bytes">%1$s liberados</string>
     <string name="files_title">Archivos grandes</string>
     <string name="files_desc">Archivos de más de 100 MB. Aquí no se borra nada: revísalos y decide tú.</string>
     <string name="files_scan">Buscar archivos grandes</string>

@@ -29,6 +29,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Mobile data per app (CLI `datos`, app Data tab) from `dumpsys netstats`, with a switch to block
   background mobile data (`cmd netpolicy`). System networking components are protected.
 
+- Storage analysis (CLI `almacenamiento`, app Files tab): WhatsApp/WhatsApp Business/Telegram
+  media per folder with deletion of files older than 30/90/365 days, forgotten APKs, duplicate
+  files and real app sizes from `dumpsys diskstats`. Deletion is limited to known media folders
+  or explicit paths in shared storage, always after confirmation.
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 
