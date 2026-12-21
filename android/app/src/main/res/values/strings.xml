@@ -58,6 +58,49 @@
     <string name="anim_fast">0.5×</string>
     <string name="anim_normal">Normal</string>
 
+    <!-- Quick settings tile -->
+    <string name="tile_label">Limpiar</string>
+    <string name="tile_subtitle">droidsweep</string>
+    <string name="tile_cleaning">Limpiando…</string>
+    <string name="tile_failed">No se pudo limpiar. Abre droidsweep para ver qué pasa.</string>
+    <string name="tile_shizuku_stopped">Shizuku está detenido: inícialo para limpiar.</string>
+
+    <!-- Weekly maintenance -->
+    <string name="maint_title">Mantenimiento semanal</string>
+    <string name="maint_desc">Una vez por semana, mientras el teléfono carga, borra cachés y archivos basura. Necesita que Shizuku esté iniciado; si no, te avisa.</string>
+    <string name="maint_switch">Activar mantenimiento semanal</string>
+    <string name="maint_last">Última vez: %1$s · %2$s liberados</string>
+    <string name="maint_never">Todavía no se ha ejecutado.</string>
+    <string name="maint_tile_hint">Consejo: añade el botón \"Limpiar\" a los Ajustes rápidos (edita los botones de la barra de notificaciones).</string>
+
+    <!-- Refresh rate -->
+    <string name="refresh_title">Frecuencia de pantalla</string>
+    <string name="refresh_desc">Más Hz se siente más fluido; 60 Hz ahorra batería.</string>
+    <string name="refresh_hz">%1$d Hz</string>
+    <string name="result_refresh">Pantalla a %1$d Hz</string>
+
+    <!-- Wakeups -->
+    <string name="wakeups_title">Qué despierta al teléfono</string>
+    <string name="wakeups_desc">Veces que cada app sacó al teléfono del reposo desde que se encendió. Muchas veces = más batería gastada con la pantalla apagada: limítala en segundo plano.</string>
+    <string name="wakeups_row">%1$d despertares</string>
+
+    <!-- Privacy -->
+    <string name="privacy_title">Privacidad (últimos 7 días)</string>
+    <string name="privacy_desc">Apps que usaron la cámara, el micrófono o tu ubicación. Quitar el permiso es reversible: la app lo volverá a pedir.</string>
+    <string name="privacy_none">Ninguna app usó cámara, micrófono ni ubicación.</string>
+    <string name="privacy_camera">Cámara</string>
+    <string name="privacy_microphone">Micrófono</string>
+    <string name="privacy_location">Ubicación</string>
+    <string name="privacy_minutes">hace %1$d min</string>
+    <string name="privacy_hours">hace %1$d h</string>
+    <string name="privacy_days">hace %1$d días</string>
+    <string name="privacy_background">en 2º plano</string>
+    <string name="privacy_revoked">permiso quitado</string>
+    <string name="privacy_revoke">Quitar</string>
+    <string name="privacy_confirm_title">¿Quitar el permiso de %1$s a %2$s?</string>
+    <string name="privacy_confirm_text">La app dejará de poder usarlo. Si lo necesita, te lo volverá a pedir.</string>
+    <string name="result_revoked">Permiso quitado a %1$s</string>
+
     <!-- Connectivity -->
     <string name="net_title">Conectividad móvil</string>
     <string name="net_desc">Si tu teléfono se queda en H/H+ sin internet aunque tengas datos, aquí ves por qué y puedes probar soluciones.</string>

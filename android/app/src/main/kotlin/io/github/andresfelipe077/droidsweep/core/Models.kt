@@ -265,6 +265,51 @@ data class ConnectivityReport(
     }
 }
 
+data class Wakeups(val packageName: String, val wakeups: Long, val alarms: Long) {
+    companion object {
+        fun listFromJson(json: String): List<Wakeups> = JSONArray(json).objects().map {
+            Wakeups(it.getString("package"), it.getLong("wakeups"), it.getLong("alarms"))
+        }
+    }
+}
+
+enum class Sensor(val id: String) {
+    CAMERA("camera"),
+    MICROPHONE("microphone"),
+    LOCATION("location"),
+}
+
+data class SensorAccess(
+    val packageName: String,
+    val sensor: Sensor,
+    val minutesAgo: Long,
+    val background: Boolean,
+    val allowed: Boolean,
+    val protected: Boolean,
+) {
+    companion object {
+        fun listFromJson(json: String): List<SensorAccess> = JSONArray(json).objects().mapNotNull { o ->
+            val sensor = Sensor.entries.firstOrNull { it.id == o.getString("sensor") } ?: return@mapNotNull null
+            SensorAccess(
+                packageName = o.getString("package"),
+                sensor = sensor,
+                minutesAgo = o.getLong("minutesAgo"),
+                background = o.getBoolean("background"),
+                allowed = o.getBoolean("allowed"),
+                protected = o.getBoolean("protected"),
+            )
+        }
+    }
+}
+
+data class RefreshRate(val current: Int, val supported: List<Int>) {
+    companion object {
+        fun fromJson(json: String): RefreshRate = JSONObject(json).run {
+            RefreshRate(getInt("current"), getJSONArray("supported").let { a -> List(a.length()) { a.getInt(it) } })
+        }
+    }
+}
+
 /** Private DNS setting: [mode] is `off`, `auto` or a hostname. */
 data class DnsStatus(val mode: String, val providerId: String?, val description: String) {
     companion object {

@@ -40,6 +40,7 @@ import io.github.andresfelipe077.droidsweep.R
 import io.github.andresfelipe077.droidsweep.core.AppLabels
 import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
+import io.github.andresfelipe077.droidsweep.core.Wakeups
 import io.github.andresfelipe077.droidsweep.ui.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,6 +83,7 @@ fun BatteryScreen(
         state.battery?.let { report ->
             item { HealthCard(report, idle, onLoad) }
             item { TopConsumersCard(report, labels) }
+            state.wakeups?.takeIf { it.isNotEmpty() }?.let { wakeups -> item { WakeupsCard(wakeups, labels) } }
         }
 
         if (state.apps != null) {
@@ -260,6 +262,24 @@ internal fun AppIcon(packageName: String, labels: AppLabels) {
             Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(40.dp))
         } else {
             Text("📦")
+        }
+    }
+}
+
+@Composable
+private fun WakeupsCard(wakeups: List<Wakeups>, labels: AppLabels) {
+    SectionCard("⏰ " + stringResource(R.string.wakeups_title), description = stringResource(R.string.wakeups_desc)) {
+        wakeups.take(8).forEach { w ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(w.packageName, labels)
+                Spacer(Modifier.width(8.dp))
+                Text(labels.label(w.packageName), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.wakeups_row, w.wakeups.toInt()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

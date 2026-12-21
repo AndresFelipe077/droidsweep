@@ -135,6 +135,7 @@ dependencies {
     implementation(libs.shizuku.provider)
     // Applies the baseline profiles shipped by Compose so lists scroll smoothly from the first run.
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     // Real org.json for JVM unit tests (android.jar only ships stubs).

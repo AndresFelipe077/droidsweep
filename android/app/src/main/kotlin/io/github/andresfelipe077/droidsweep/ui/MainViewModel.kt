@@ -13,6 +13,10 @@ import io.github.andresfelipe077.droidsweep.core.AppUsage
 import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.AppData
+import io.github.andresfelipe077.droidsweep.core.RefreshRate
+import io.github.andresfelipe077.droidsweep.core.SensorAccess
+import io.github.andresfelipe077.droidsweep.core.Wakeups
+import io.github.andresfelipe077.droidsweep.maintenance.WeeklyMaintenance
 import io.github.andresfelipe077.droidsweep.core.AppSize
 import io.github.andresfelipe077.droidsweep.core.ConnectivityReport
 import io.github.andresfelipe077.droidsweep.core.DuplicateGroup
@@ -62,6 +66,13 @@ data class UiState(
     val apps: List<AppUsage>? = null,
     val dns: DnsStatus? = null,
     val connectivity: ConnectivityReport? = null,
+    val wakeups: List<Wakeups>? = null,
+    /** Sensor accesses in the last 7 days; null = not loaded yet. */
+    val privacy: List<SensorAccess>? = null,
+    val refreshRate: RefreshRate? = null,
+    val maintenanceEnabled: Boolean = false,
+    /** Last weekly maintenance: (epoch millis, KiB freed). */
+    val maintenanceLastRun: Pair<Long, Long>? = null,
     /** Data usage in the last 30 days; null = not loaded yet. */
     val data: List<AppData>? = null,
     /** The user's own DNS before droidsweep replaced it, if different from the current one. */
@@ -105,7 +116,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val info = agent.deviceInfo()
         val scale = agent.animationScale()
         val dns = agent.dnsStatus()
-        _state.update { it.copy(device = info, animationScale = scale, dns = dns, previousDns = previousDnsFor(dns)) }
+        val refresh = runCatching { agent.refreshRate() }.getOrNull()
+        _state.update {
+            it.copy(
+                device = info,
+                animationScale = scale,
+                dns = dns,
+                previousDns = previousDnsFor(dns),
+                refreshRate = refresh,
+                maintenanceEnabled = WeeklyMaintenance.isEnabled(getApplication()),
+                maintenanceLastRun = WeeklyMaintenance.lastRun(getApplication()),
+            )
+        }
         null
     }
 
@@ -220,9 +242,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadEnergy() = run(R.string.busy_analyzing) { agent ->
         val report = agent.batteryReport()
         val apps = agent.apps()
+        val wakeups = agent.wakeups()
         // Resolve names and icons off the main thread so the list scrolls without loading.
-        labels.prefetch(apps.map { it.packageName })
-        _state.update { it.copy(battery = report, apps = apps) }
+        labels.prefetch(apps.map { it.packageName } + wakeups.take(10).map { it.packageName })
+        _state.update { it.copy(battery = report, apps = apps, wakeups = wakeups) }
         null
     }
 
@@ -295,6 +318,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         agent.setBackgroundDataBlocked(packageName, blocked)
         _state.update { it.copy(data = agent.dataUsage(DATA_DAYS)) }
         null
+    }
+
+    fun loadPrivacy() = run(R.string.busy_analyzing) { agent ->
+        val list = agent.privacy(PRIVACY_DAYS)
+        labels.prefetch(list.map { it.packageName }.distinct())
+        _state.update { it.copy(privacy = list) }
+        null
+    }
+
+    fun revoke(access: SensorAccess) = run(R.string.busy_working) { agent ->
+        agent.revoke(access.packageName, access.sensor)
+        _state.update { it.copy(privacy = agent.privacy(PRIVACY_DAYS)) }
+        string(R.string.result_revoked, labels.label(access.packageName))
+    }
+
+    fun setRefreshRate(hz: Int) = run(R.string.busy_working) { agent ->
+        agent.setRefreshRate(hz)
+        _state.update { it.copy(refreshRate = agent.refreshRate()) }
+        string(R.string.result_refresh, hz)
+    }
+
+    fun setMaintenance(enabled: Boolean) {
+        WeeklyMaintenance.setEnabled(getApplication(), enabled)
+        _state.update { it.copy(maintenanceEnabled = enabled) }
     }
 
     /** [mode]: `off`, `auto` or a hostname. */
@@ -382,3 +429,6 @@ const val DATA_DAYS = 30
 
 /** Time for the modem to register again after a change. */
 private const val RADIO_SETTLE_MS = 8_000L
+
+/** Period of the privacy review. */
+private const val PRIVACY_DAYS = 7

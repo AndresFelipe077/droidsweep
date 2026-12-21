@@ -1,5 +1,8 @@
 package io.github.andresfelipe077.droidsweep.ui.screens
 
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -41,6 +44,8 @@ fun HomeScreen(
     onReapply: () -> Unit,
     onForget: () -> Unit,
     onDns: (String) -> Unit,
+    onRefreshRate: (Int) -> Unit,
+    onMaintenance: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val idle = state.busy == null
@@ -66,6 +71,47 @@ fun HomeScreen(
         }
 
         state.dns?.let { DnsCard(it, state.previousDns, idle, onDns) }
+
+        state.refreshRate?.takeIf { it.supported.size > 1 }?.let { rate ->
+            SectionCard("🖥️ " + stringResource(R.string.refresh_title), description = stringResource(R.string.refresh_desc)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rate.supported.forEach { hz ->
+                        FilterChip(
+                            selected = rate.current == hz,
+                            onClick = { onRefreshRate(hz) },
+                            enabled = idle,
+                            label = { Text(stringResource(R.string.refresh_hz, hz)) },
+                        )
+                    }
+                }
+            }
+        }
+
+        SectionCard("🗓️ " + stringResource(R.string.maint_title), description = stringResource(R.string.maint_desc)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.maint_switch), Modifier.weight(1f))
+                Switch(checked = state.maintenanceEnabled, onCheckedChange = onMaintenance)
+            }
+            val last = state.maintenanceLastRun
+            Text(
+                if (last == null) {
+                    stringResource(R.string.maint_never)
+                } else {
+                    stringResource(
+                        R.string.maint_last,
+                        DateUtils.getRelativeTimeSpanString(last.first).toString(),
+                        humanKb(last.second),
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(R.string.maint_tile_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         SectionCard(stringResource(R.string.optimize), description = stringResource(R.string.optimize_desc)) {
             OutlinedButton(onClick = onOptimize, enabled = idle, modifier = Modifier.fillMaxWidth()) {

@@ -48,6 +48,14 @@ class Agent(context: Context) {
     /** Returns the bytes freed. */
     fun deleteFiles(paths: List<String>): Long = call("delete", *paths.toTypedArray()).toLong()
 
+    fun wakeups(): List<Wakeups> = Wakeups.listFromJson(call("wakeups"))
+    fun privacy(days: Int): List<SensorAccess> = SensorAccess.listFromJson(call("privacy", days.toString()))
+    fun revoke(packageName: String, sensor: Sensor) { call("revoke", packageName, sensor.id) }
+    fun refreshRate(): RefreshRate = RefreshRate.fromJson(call("refresh-get"))
+    fun setRefreshRate(hz: Int) { call("refresh-set", hz.toString()) }
+    /** Caches and junk only, for unattended runs. Returns KiB freed. */
+    fun maintenance(): Long = call("maintenance").toLong()
+
     fun connectivity(): ConnectivityReport = ConnectivityReport.fromJson(call("net"))
     fun resetRadio() { call("net-reset") }
     /** [previous]: allowed-types bitmask to restore when turning LTE-only off. */

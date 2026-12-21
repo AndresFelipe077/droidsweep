@@ -11,18 +11,21 @@ use std::process::ExitCode;
 
 use droidsweep::actions;
 use droidsweep::apps;
+use droidsweep::battery::wakeups;
 use droidsweep::battery::BatteryReport;
 use droidsweep::bloat::{self, Category};
 use droidsweep::connectivity;
 use droidsweep::device::{self, DeviceInfo};
+use droidsweep::display;
 use droidsweep::dns::{self, DnsMode};
 use droidsweep::network;
+use droidsweep::privacy::{self, Sensor};
 use droidsweep::shell::{LocalShell, Shell};
 use droidsweep::storage::{self, StoredFile};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
 anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
-freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|media DAYS|media-clean PATH DAYS|apks|dups|delete PATH…|app-sizes|net|net-reset|net-lte SLOT on/off [PREV]|net-data on/off|net-test|version>";
+freeze PKG on/off|state|dns-get|dns-set off/auto/HOST|data DAYS|data-block PKG on/off|media DAYS|media-clean PATH DAYS|apks|dups|delete PATH…|app-sizes|wakeups|privacy DAYS|revoke PKG camera/microphone/location|refresh-get|refresh-set HZ|maintenance|net|net-reset|net-lte SLOT on/off [PREV]|net-data on/off|net-test|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -367,6 +370,61 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
             }
         }
         ["app-sizes"] => ok(app_sizes_json(sh)),
+        ["wakeups"] => {
+            let items: Vec<String> = wakeups(sh)
+                .iter()
+                .take(15)
+                .map(|w| {
+                    format!(
+                        "{{\"package\":{},\"wakeups\":{},\"alarms\":{}}}",
+                        json_str(&w.package),
+                        w.wakeups,
+                        w.alarms
+                    )
+                })
+                .collect();
+            ok(format!("[{}]", items.join(",")))
+        }
+        ["privacy", days] => match days.parse::<u32>() {
+            Ok(days) => {
+                let items: Vec<String> = privacy::recent_access(sh, days)
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{{\"package\":{},\"sensor\":{},\"minutesAgo\":{},\"background\":{},\"allowed\":{},\"protected\":{}}}",
+                            json_str(&a.package),
+                            json_str(a.sensor.id()),
+                            a.minutes_ago,
+                            a.background,
+                            a.allowed,
+                            a.protected
+                        )
+                    })
+                    .collect();
+                ok(format!("[{}]", items.join(",")))
+            }
+            Err(_) => err(USAGE),
+        },
+        ["revoke", pkg, sensor] => match Sensor::from_id(sensor) {
+            Some(sensor) => from_result(privacy::revoke(sh, pkg, sensor)),
+            None => err(USAGE),
+        },
+        ["refresh-get"] => {
+            let r = display::refresh_rate(sh);
+            let supported: Vec<String> = r.supported.iter().map(u32::to_string).collect();
+            ok(format!(
+                "{{\"current\":{},\"supported\":[{}]}}",
+                r.current,
+                supported.join(",")
+            ))
+        }
+        ["refresh-set", hz] => match hz.parse::<u32>() {
+            Ok(hz) => from_result(display::set_refresh_rate(sh, hz)),
+            Err(_) => err(USAGE),
+        },
+        // Unattended cleanup for the quick settings tile and weekly maintenance:
+        // caches and junk only (never closes apps or deletes user files).
+        ["maintenance"] => ok((actions::clear_app_cache(sh) + actions::clean_junk(sh)).to_string()),
         ["net"] => ok(connectivity_json(sh)),
         ["net-reset"] => from_result(connectivity::reset_radio(sh)),
         ["net-lte", slot, state @ ("on" | "off"), rest @ ..] => match slot.parse::<u32>() {

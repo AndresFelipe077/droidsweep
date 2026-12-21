@@ -37,6 +37,10 @@ Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. N
 | 🔋 **Battery report** | Battery health and temperature, and which apps drained the most since the last charge (foreground vs background) |
 | 💤 **Background limits** | Restrict apps from running in the background (Android's "Restricted" battery mode + standby bucket) |
 | 💾 **Storage analysis** | WhatsApp/Telegram media by folder with "delete older than N days", forgotten APKs, duplicate files (size + MD5, keeps the camera original) and real app sizes |
+| ⏰ **Wakeups** | Apps that wake the phone from sleep the most (`dumpsys alarm`), shown in the battery report |
+| 🔒 **Privacy review** | Apps that used the camera, microphone or location in the last 7 days (and whether in the background), with one-tap revoke |
+| 🖥️ **Refresh rate** | Switch the screen between its smooth rate (e.g. 90 Hz) and 60 Hz to save battery |
+| 🗓️ **Weekly maintenance** | (app) Clears caches and junk once a week while charging; a quick settings tile cleans with one tap |
 | 📡 **Connectivity check** | Explains why mobile data fails (stuck on 3G/H+, no 4G cell, data not registered, APN) per SIM, with reversible fixes: radio reset, temporary LTE-only test, data toggle and an internet test over mobile |
 | 📶 **Mobile data** | Mobile and Wi-Fi data per app over the last 30 days, and blocking background mobile data per app |
 | 🛡️ **Ad blocking** | System-wide ad and tracker blocking through Private DNS (AdGuard, AdGuard Family, Mullvad); your previous DNS is kept so you can go back |
@@ -80,6 +84,8 @@ droidsweep bateria             # battery health + top consumers
 droidsweep apps                # limit background / freeze apps
 droidsweep shizuku             # start Shizuku over USB for the Android app
 droidsweep almacenamiento      # messaging media, APKs, duplicates, app sizes
+droidsweep privacidad          # camera/mic/location access review
+droidsweep pantalla 60         # refresh rate (60, 90…)
 droidsweep red                 # mobile connectivity diagnosis and fixes
 droidsweep datos               # mobile data per app, block background data
 droidsweep dns adguard         # ad blocking via Private DNS (adguard, adguard-familia, mullvad, auto, anterior)
@@ -138,6 +144,8 @@ src/                  core library + CLI
 ├── battery.rs    battery health + per-app consumption (batterystats)
 ├── apps.rs       app usage, background restriction, freezing
 ├── connectivity.rs  mobile network diagnosis (3G/4G, registration, APN) and fixes
+├── display.rs    screen refresh rate
+├── privacy.rs    camera/microphone/location access review
 ├── dns.rs        Private DNS ad blocking
 ├── network.rs    data usage per app, background data restriction
 ├── storage.rs    messaging media, APKs, duplicates, app sizes

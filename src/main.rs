@@ -5,13 +5,16 @@ use std::process::ExitCode;
 
 use droidsweep::actions;
 use droidsweep::apps::{self, AppEntry};
+use droidsweep::battery::wakeups;
 use droidsweep::battery::BatteryReport;
 use droidsweep::bloat;
 use droidsweep::connectivity::{self, friendly};
 use droidsweep::device::{self, DeviceInfo};
+use droidsweep::display;
 use droidsweep::dns::{self, DnsMode};
 use droidsweep::format::human_kb;
 use droidsweep::network::{self, human_bytes};
+use droidsweep::privacy;
 use droidsweep::registry::Registry;
 use droidsweep::selection::parse_selection;
 use droidsweep::shell::{self, AdbShell, Shell};
@@ -45,6 +48,8 @@ Uso:
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
   droidsweep almacenamiento        medios de WhatsApp/Telegram, APKs, duplicados y apps pesadas
+  droidsweep privacidad            quién usó cámara, micrófono y ubicación; quitar permisos
+  droidsweep pantalla [60|90]      frecuencia de la pantalla (fluidez o batería)
   droidsweep red                   diagnóstico de datos móviles (H+ sin internet, sin 4G)
   droidsweep datos                 datos móviles por app y bloqueo en 2º plano
   droidsweep dns [proveedor|auto|anterior]  bloqueo de anuncios por DNS privado
@@ -382,7 +387,99 @@ fn cmd_battery(sh: &impl Shell) {
             a.total_mah, a.background_mah, a.package
         );
     }
-    println!("\n{GRAY}Consejo: limita en segundo plano las que gastan mucho sin que las uses (droidsweep apps).{RESET}");
+    let wake = wakeups(sh);
+    if !wake.is_empty() {
+        println!(
+            "\n  {BOLD}Apps que más despiertan al teléfono{RESET}  {GRAY}(desde que se encendió){RESET}\n"
+        );
+        for w in wake.iter().take(10) {
+            println!("  {:>6} despertares  {}", w.wakeups, w.package);
+        }
+    }
+    println!("\n{GRAY}Consejo: limita en segundo plano las que gastan mucho o despiertan mucho al teléfono (droidsweep apps).{RESET}");
+}
+
+fn describe_minutes(m: u64) -> String {
+    match m {
+        0..=59 => format!("hace {m} min"),
+        60..=1439 => format!("hace {} h", m / 60),
+        _ => format!("hace {} días", m / 1440),
+    }
+}
+
+fn cmd_privacy(sh: &impl Shell) {
+    loop {
+        step("Revisando quién usó cámara, micrófono y ubicación (últimos 7 días)…");
+        let list = privacy::recent_access(sh, 7);
+        if list.is_empty() {
+            done("Ninguna app usó cámara, micrófono ni ubicación en los últimos 7 días.");
+            return;
+        }
+        println!("\n  {GRAY}#   uso           cuándo             permiso    paquete{RESET}");
+        for (i, a) in list.iter().enumerate() {
+            let when = format!(
+                "{}{}",
+                describe_minutes(a.minutes_ago),
+                if a.background { " (2º plano)" } else { "" }
+            );
+            let perm = if a.protected {
+                format!("{GRAY}protegida{RESET}")
+            } else if a.allowed {
+                "concedido".to_string()
+            } else {
+                format!("{GRAY}quitado{RESET}  ")
+            };
+            println!(
+                "  {:>2}) {:<12}  {:<17}  {perm}  {}",
+                i + 1,
+                a.sensor.label(),
+                when,
+                a.package
+            );
+        }
+        println!("\n{GRAY}Quitar un permiso es reversible: la app lo volverá a pedir y puedes concederlo en Ajustes.{RESET}");
+        let chosen = parse_selection(
+            &ask("¿A cuáles quito el permiso? (ej: 1,3; Enter = salir): "),
+            list.len(),
+        );
+        if chosen.is_empty() {
+            return;
+        }
+        for a in chosen.into_iter().map(|i| &list[i]) {
+            match privacy::revoke(sh, &a.package, a.sensor) {
+                Ok(()) => done(&format!("{}: sin permiso de {}", a.package, a.sensor.label())),
+                Err(e) => fail(&format!("{}: {e}", a.package)),
+            }
+        }
+    }
+}
+
+fn cmd_refresh_rate(sh: &impl Shell, arg: Option<&str>) {
+    let info = display::refresh_rate(sh);
+    let hz = match arg.and_then(|a| a.parse::<u32>().ok()) {
+        Some(hz) => hz,
+        None => {
+            println!(
+                "\n{BOLD}🖥️  Frecuencia de pantalla{RESET}: ahora {} Hz",
+                info.current
+            );
+            println!("{GRAY}   Más Hz = más fluido; 60 Hz = ahorra batería.{RESET}");
+            let options: Vec<String> = info.supported.iter().map(|h| format!("{h}")).collect();
+            match ask(&format!(
+                "Elige ({}) o Enter para no cambiar: ",
+                options.join("/")
+            ))
+            .parse()
+            {
+                Ok(hz) => hz,
+                Err(_) => return,
+            }
+        }
+    };
+    match display::set_refresh_rate(sh, hz) {
+        Ok(()) => done(&format!("Pantalla a {hz} Hz")),
+        Err(e) => fail(&e.to_string()),
+    }
 }
 
 fn describe_use(days: Option<u32>) -> String {
@@ -859,6 +956,8 @@ fn interactive(sh: &AdbShell) {
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
         println!("  n) 📡 Diagnóstico de red móvil");
+        println!("  p) 🔒 Privacidad (cámara, micrófono, ubicación)");
+        println!("  f) 🖥️ Frecuencia de pantalla");
         println!("  e) 💾 Análisis de almacenamiento");
         println!("  m) 📶 Datos móviles por app");
         println!("  d) 🛡️ Bloqueo de anuncios (DNS)");
@@ -884,6 +983,8 @@ fn interactive(sh: &AdbShell) {
             "b" => cmd_battery(sh),
             "a" => cmd_apps(sh),
             "n" => cmd_connectivity(sh),
+            "p" => cmd_privacy(sh),
+            "f" => cmd_refresh_rate(sh, None),
             "e" => cmd_storage(sh),
             "m" => cmd_data(sh),
             "d" => cmd_dns(sh, None),
@@ -947,6 +1048,8 @@ fn main() -> ExitCode {
         Some("datos") => cmd_data(&sh),
         Some("almacenamiento") => cmd_storage(&sh),
         Some("red") => cmd_connectivity(&sh),
+        Some("privacidad") => cmd_privacy(&sh),
+        Some("pantalla") => cmd_refresh_rate(&sh, args.get(1).map(String::as_str)),
         Some("dns") => cmd_dns(&sh, args.get(1).map(String::as_str)),
         Some("info") => show_info(&sh),
         Some(other) => {

@@ -159,6 +159,74 @@ pub fn app_power(sh: &impl Shell) -> Vec<AppPower> {
     parse_app_power(&sh.run("dumpsys batterystats --charged"), &uids)
 }
 
+/// How often an app woke the phone from sleep with alarms (since the last boot).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wakeups {
+    pub package: String,
+    pub wakeups: u64,
+    pub alarms: u64,
+}
+
+/// Apps that wake the phone the most, from `dumpsys alarm` (user 0 apps only).
+pub fn wakeups(sh: &impl Shell) -> Vec<Wakeups> {
+    let mut list = parse_alarm_stats(&sh.run("dumpsys alarm"));
+    list.retain(|w| w.wakeups > 0);
+    list.sort_by(|a, b| b.wakeups.cmp(&a.wakeups).then(a.package.cmp(&b.package)));
+    list
+}
+
+/// `Alarm Stats:` section: `  u0a78:com.app +4m running, 159 wakeups:` then
+/// `    +4m 159 wakes 159 alarms, last …` per alarm.
+fn parse_alarm_stats(dump: &str) -> Vec<Wakeups> {
+    let Some((_, section)) = dump.split_once("Alarm Stats:") else {
+        return Vec::new();
+    };
+    let mut result: Vec<Wakeups> = Vec::new();
+    // Whether the current owner is a user-0 app (system uids and other users are skipped).
+    let mut counting = false;
+    for line in section.lines().map(str::trim) {
+        if line.ends_with("wakeups:") && !line.starts_with('+') {
+            let (owner, rest) = line.split_once(' ').unwrap_or((line, ""));
+            let Some((uid, package)) = owner.split_once(':') else {
+                counting = false;
+                continue;
+            };
+            counting = uid.starts_with("u0a");
+            if !counting {
+                continue;
+            }
+            let wakeups = rest
+                .rsplit_once(", ")
+                .and_then(|(_, w)| w.trim_end_matches(" wakeups:").parse().ok())
+                .unwrap_or(0);
+            match result.iter_mut().find(|w| w.package == package) {
+                Some(w) => w.wakeups += wakeups,
+                None => result.push(Wakeups {
+                    package: package.to_string(),
+                    wakeups,
+                    alarms: 0,
+                }),
+            }
+        } else if line.starts_with('+') && line.contains(" wakes ") {
+            if !counting {
+                continue;
+            }
+            let alarms: u64 = line
+                .split(" alarms")
+                .next()
+                .and_then(|s| s.rsplit(' ').next())
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            if let Some(last) = result.last_mut() {
+                last.alarms += alarms;
+            }
+        } else if line.ends_with(':') && !line.starts_with('*') {
+            break; // next section, e.g. "Alarm manager stats:"
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +274,30 @@ mod tests {
         assert_eq!(parse_number_after(STATS, "Computed drain:"), Some(1022.0));
         assert_eq!(parse_number_after("x: 8,74 y", "x:"), Some(8.74));
         assert_eq!(parse_time_on_battery(STATS), "7h 12m");
+    }
+
+    #[test]
+    fn parses_alarm_wakeups_per_app() {
+        let dump = "Top Alarms:\n    +4m running, 159 wakeups, 159 alarms: u0a78:com.instagram.android\n\
+  Alarm Stats:\n\
+  1000:com.miui.powerkeeper +1m33s91ms running, 2 wakeups:\n\
+    +120ms 2 wakes 2 alarms, last -20h:\n\
+  u0a78:com.instagram.android +4m25s running, 159 wakeups:\n\
+    +4m 150 wakes 150 alarms, last -1m:\n\
+      *walarm*:action_batch_upload\n\
+    +1s 9 wakes 12 alarms, last -2h:\n\
+  u0a317:com.whatsapp +3m running, 0 wakeups:\n\
+    +3m 0 wakes 51 alarms, last -5m:\n\
+Other section:\n";
+        let sh = crate::shell::mock::MockShell::with(&[("dumpsys alarm", dump)]);
+        let list = wakeups(&sh);
+        assert_eq!(
+            list,
+            vec![Wakeups {
+                package: "com.instagram.android".into(),
+                wakeups: 159,
+                alarms: 162
+            }]
+        );
     }
 }

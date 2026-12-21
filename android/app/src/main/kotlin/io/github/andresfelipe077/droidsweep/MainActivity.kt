@@ -136,6 +136,8 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onReapply = viewModel::reapplyLostChanges,
                         onForget = viewModel::forgetLostChanges,
                         onDns = viewModel::setDns,
+                        onRefreshRate = viewModel::setRefreshRate,
+                        onMaintenance = viewModel::setMaintenance,
                     )
                     Tab.BATTERY -> BatteryScreen(
                         state = state,
@@ -166,6 +168,9 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onSelectAll = viewModel::selectAll,
                         onRemove = viewModel::removeSelected,
                         onRestore = viewModel::restore,
+                        labels = viewModel.labels,
+                        onLoadPrivacy = viewModel::loadPrivacy,
+                        onRevoke = viewModel::revoke,
                     )
                     Tab.FILES -> FilesScreen(
                         state = state,

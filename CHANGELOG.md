@@ -39,6 +39,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   APN, with plain-language findings. Fixes: radio reset, temporary LTE-only (restores the exact
   previous network types), mobile data toggle and an internet test over the mobile interface.
 
+- Wakeups report: apps that wake the phone the most (CLI `bateria`, app Battery tab).
+- Privacy review (CLI `privacidad`, app Apps tab): camera, microphone and location access in the
+  last 7 days, background use highlighted, revoke with confirmation.
+- Refresh rate switch (CLI `pantalla`, app Home): smooth rate or 60 Hz.
+- Quick settings tile "Limpiar" and optional weekly maintenance (WorkManager, while charging):
+  caches and junk only, never user files.
+
 ### Performance
 - Smooth scrolling in long app lists: icons are loaded off the main thread and prefetched with
   the data, filters are memoized and list items declare a content type. Release builds use R8

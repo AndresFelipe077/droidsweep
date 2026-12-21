@@ -1,5 +1,11 @@
 package io.github.andresfelipe077.droidsweep.ui.screens
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import io.github.andresfelipe077.droidsweep.core.SensorAccess
+import io.github.andresfelipe077.droidsweep.core.Sensor
+import io.github.andresfelipe077.droidsweep.core.AppLabels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +52,9 @@ fun AppsScreen(
     onSelectAll: (Boolean) -> Unit,
     onRemove: () -> Unit,
     onRestore: (String) -> Unit,
+    labels: AppLabels,
+    onLoadPrivacy: () -> Unit,
+    onRevoke: (SensorAccess) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val idle = state.busy == null
@@ -54,12 +63,25 @@ fun AppsScreen(
     // Scan once on first open; if another task is running, wait until it finishes.
     val idleAndUnscanned = state.bloat == null && idle
     LaunchedEffect(idleAndUnscanned) { if (idleAndUnscanned) onScan() }
+    val privacyPending = state.privacy == null && state.bloat != null && idle
+    LaunchedEffect(privacyPending) { if (privacyPending) onLoadPrivacy() }
+    var confirmRevoke by remember { mutableStateOf<SensorAccess?>(null) }
 
     LazyColumn(
         modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        state.privacy?.let { privacy ->
+            item {
+                SectionCard("🔒 " + stringResource(R.string.privacy_title), description = stringResource(R.string.privacy_desc)) {
+                    if (privacy.isEmpty()) Text(stringResource(R.string.privacy_none))
+                }
+            }
+            items(privacy, key = { "privacy:${it.packageName}:${it.sensor}" }, contentType = { "privacy" }) { access ->
+                PrivacyRow(access, labels, idle) { confirmRevoke = access }
+            }
+        }
         item {
             SectionCard(stringResource(R.string.bloat_title), description = stringResource(R.string.bloat_desc)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,6 +132,21 @@ fun AppsScreen(
         }
     }
 
+    confirmRevoke?.let { access ->
+        AlertDialog(
+            onDismissRequest = { confirmRevoke = null },
+            title = { Text(stringResource(R.string.privacy_confirm_title, sensorName(access.sensor), labels.label(access.packageName))) },
+            text = { Text(stringResource(R.string.privacy_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRevoke = null
+                    onRevoke(access)
+                }) { Text(stringResource(R.string.privacy_revoke)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRevoke = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
@@ -140,6 +177,47 @@ private fun BloatRow(app: BloatApp, checked: Boolean, enabled: Boolean, onToggle
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun sensorName(sensor: Sensor): String = stringResource(
+    when (sensor) {
+        Sensor.CAMERA -> R.string.privacy_camera
+        Sensor.MICROPHONE -> R.string.privacy_microphone
+        Sensor.LOCATION -> R.string.privacy_location
+    },
+)
+
+@Composable
+private fun PrivacyRow(access: SensorAccess, labels: AppLabels, enabled: Boolean, onRevoke: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(access.packageName, labels)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(labels.label(access.packageName), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val m = access.minutesAgo.toInt()
+            val whenText = when {
+                m < 60 -> stringResource(R.string.privacy_minutes, m)
+                m < 1440 -> stringResource(R.string.privacy_hours, m / 60)
+                else -> stringResource(R.string.privacy_days, m / 1440)
+            }
+            val parts = listOfNotNull(
+                sensorName(access.sensor),
+                whenText,
+                stringResource(R.string.privacy_background).takeIf { access.background },
+                stringResource(R.string.privacy_revoked).takeIf { !access.allowed },
+                stringResource(R.string.state_protected).takeIf { access.protected },
+            )
+            Text(
+                parts.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (access.background) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (access.allowed && !access.protected) {
+            TextButton(onClick = onRevoke, enabled = enabled) { Text(stringResource(R.string.privacy_revoke)) }
         }
     }
 }
