@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import io.github.andresfelipe077.droidsweep.R
 import io.github.andresfelipe077.droidsweep.core.AppLabels
 import io.github.andresfelipe077.droidsweep.core.DuplicateGroup
+import io.github.andresfelipe077.droidsweep.core.LargeFile
 import io.github.andresfelipe077.droidsweep.core.MediaFolder
 import io.github.andresfelipe077.droidsweep.core.StoredFile
 import io.github.andresfelipe077.droidsweep.core.humanKb
@@ -52,6 +53,7 @@ class StorageActions(
     val onScanDuplicates: () -> Unit,
     val onDeleteCopies: (DuplicateGroup) -> Unit,
     val onScanLarge: () -> Unit,
+    val onDeleteLarge: (LargeFile) -> Unit,
 )
 
 private val AGES = listOf(30 to R.string.storage_age_30, 90 to R.string.storage_age_90, 365 to R.string.storage_age_365, 0 to R.string.storage_age_all)
@@ -208,7 +210,7 @@ fun FilesScreen(state: UiState, labels: AppLabels, actions: StorageActions, modi
             }
         }
 
-        // ── Large files (read-only) ──
+        // ── Large files ──
         item {
             SectionCard("📂 " + stringResource(R.string.files_title), description = stringResource(R.string.files_desc)) {
                 OutlinedButton(onClick = actions.onScanLarge, enabled = idle) { Text(stringResource(R.string.files_scan)) }
@@ -223,7 +225,13 @@ fun FilesScreen(state: UiState, labels: AppLabels, actions: StorageActions, modi
             }
         }
         items(state.largeFiles.orEmpty(), key = { "large:" + it.path }) { file ->
-            FileRow(humanKb(file.sizeKb), file.displayPath) {}
+            val confirmText = stringResource(R.string.storage_files_confirm, 1, humanKb(file.sizeKb)) +
+                "\n\n" + file.displayPath
+            FileRow(humanKb(file.sizeKb), file.displayPath) {
+                TextButton(onClick = { pending = PendingDelete(confirmText) { actions.onDeleteLarge(file) } }, enabled = idle) {
+                    Text(stringResource(R.string.storage_delete))
+                }
+            }
         }
     }
 

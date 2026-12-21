@@ -40,7 +40,7 @@ Uso:
   droidsweep animaciones [0|0.5|1] cambia la velocidad de las animaciones
   droidsweep bloat                 quitar bloatware (interactivo)
   droidsweep restaurar             restaurar apps quitadas
-  droidsweep grandes               lista archivos de más de 100 MB
+  droidsweep grandes               archivos de más de 100 MB (puedes borrarlos)
   droidsweep bateria               informe de batería: salud y apps que más gastan
   droidsweep apps                  limitar segundo plano y congelar apps
   droidsweep almacenamiento        medios de WhatsApp/Telegram, APKs, duplicados y apps pesadas
@@ -311,16 +311,33 @@ fn cmd_large_files(sh: &impl Shell) {
     }
     let total: u64 = files.iter().map(|f| f.size_kb).sum();
     println!(
-        "\n  {BOLD}{} archivos, {} en total{RESET}  {GRAY}(revísalos tú: aquí no se borra nada){RESET}\n",
+        "\n  {BOLD}{} archivos, {} en total{RESET}\n",
         files.len(),
         human_kb(total)
     );
-    for f in files.iter().take(30) {
+    let shown: Vec<_> = files.iter().take(30).collect();
+    for (i, f) in shown.iter().enumerate() {
         println!(
-            "  {:>10}  {}",
+            "  {:>2}) {:>10}  {}",
+            i + 1,
             human_kb(f.size_kb),
             f.path.trim_start_matches("/sdcard/")
         );
+    }
+    let chosen = parse_selection(&ask("\n¿Cuáles borro? (ej: 1,3; Enter = ninguno): "), shown.len());
+    if chosen.is_empty() {
+        return;
+    }
+    for &i in &chosen {
+        println!("  {RED}borrar{RESET} {}", shown[i].path);
+    }
+    if !confirm("Se borrarán para siempre (no van a la papelera). ¿Continuar?") {
+        return;
+    }
+    let paths: Vec<String> = chosen.into_iter().map(|i| shown[i].path.clone()).collect();
+    match storage::delete_files(sh, &paths) {
+        Ok(freed) => done(&format!("{} liberados", human_bytes(freed))),
+        Err(e) => fail(&e.to_string()),
     }
 }
 
@@ -732,7 +749,7 @@ fn interactive(sh: &AdbShell) {
         println!("  6) ⚡ Velocidad de animaciones");
         println!("  7) Quitar bloatware / anuncios");
         println!("  8) Restaurar apps quitadas");
-        println!("  9) Ver archivos grandes");
+        println!("  9) Archivos grandes (ver y borrar)");
         println!("  b) 🔋 Informe de batería");
         println!("  a) Limitar / congelar apps");
         println!("  e) 💾 Análisis de almacenamiento");

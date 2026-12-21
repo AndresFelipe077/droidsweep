@@ -135,7 +135,7 @@
     <string name="storage_files_confirm">Se borrarán %1$d archivos (%2$s). No van a la papelera.</string>
     <string name="result_freed_bytes">%1$s liberados</string>
     <string name="files_title">Archivos grandes</string>
-    <string name="files_desc">Archivos de más de 100 MB. Aquí no se borra nada: revísalos y decide tú.</string>
+    <string name="files_desc">Archivos de más de 100 MB. Revísalos y borra los que ya no necesites: siempre se pide confirmación.</string>
     <string name="files_scan">Buscar archivos grandes</string>
     <string name="files_none">No hay archivos de más de 100 MB.</string>
     <string name="files_total">%1$d archivos · %2$s</string>

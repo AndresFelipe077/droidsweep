@@ -207,6 +207,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         string(R.string.result_freed_bytes, size(freed))
     }
 
+    fun deleteLargeFile(file: LargeFile) = run(R.string.busy_cleaning) { agent ->
+        val freed = agent.deleteFiles(listOf(file.path))
+        _state.update { s -> s.copy(largeFiles = s.largeFiles?.minus(file), duplicates = null) }
+        string(R.string.result_freed_bytes, size(freed))
+    }
+
     private fun size(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(getApplication(), bytes)
 
     fun loadEnergy() = run(R.string.busy_analyzing) { agent ->

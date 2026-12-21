@@ -168,6 +168,7 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                                 onScanDuplicates = viewModel::scanDuplicates,
                                 onDeleteCopies = viewModel::deleteDuplicateCopies,
                                 onScanLarge = viewModel::scanLargeFiles,
+                                onDeleteLarge = viewModel::deleteLargeFile,
                             )
                         },
                     )
