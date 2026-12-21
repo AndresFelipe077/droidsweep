@@ -1,0 +1,221 @@
+//! `droidsweep-agent`: runs one droidsweep action on the device and prints JSON.
+//!
+//! The Android app ships this binary as `libdroidsweep_agent.so` (so Android
+//! extracts it with the native libraries) and executes it through Shizuku as the
+//! `shell` user, which gives [`LocalShell`] the same powers as `adb shell`.
+//!
+//! Protocol: one invocation = one action. stdout is always a single JSON object,
+//! `{"ok":true,"data":<value>}` or `{"ok":false,"error":"<message>"}`.
+
+use std::process::ExitCode;
+
+use droidsweep::actions;
+use droidsweep::bloat::{self, Category};
+use droidsweep::device::{self, DeviceInfo};
+use droidsweep::shell::{LocalShell, Shell};
+
+const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
+anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|version>";
+
+// ───────────────────────── JSON helpers ─────────────────────────
+
+/// Escapes a string as a JSON string literal.
+fn json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn ok(data: impl AsRef<str>) -> String {
+    format!("{{\"ok\":true,\"data\":{}}}", data.as_ref())
+}
+
+fn err(message: impl AsRef<str>) -> String {
+    format!("{{\"ok\":false,\"error\":{}}}", json_str(message.as_ref()))
+}
+
+fn from_result(r: droidsweep::Result<()>) -> String {
+    match r {
+        Ok(()) => ok("null"),
+        Err(e) => err(e.to_string()),
+    }
+}
+
+fn category_name(c: Category) -> &'static str {
+    match c {
+        Category::Xiaomi => "xiaomi",
+        Category::ThirdParty => "third_party",
+        Category::OtherVendor => "other_vendor",
+        Category::Google => "google",
+    }
+}
+
+// ───────────────────────── actions ─────────────────────────
+
+fn device_info(sh: &impl Shell) -> String {
+    let i = DeviceInfo::read(sh);
+    let battery = i.battery_percent.map_or("null".to_string(), |b| b.to_string());
+    format!(
+        concat!(
+            "{{\"manufacturer\":{},\"model\":{},\"android\":{},\"vendorOs\":{},",
+            "\"storageTotalKb\":{},\"storageUsedKb\":{},\"storageFreeKb\":{},",
+            "\"memTotalKb\":{},\"memAvailableKb\":{},\"batteryPercent\":{},",
+            "\"packages\":{},\"userPackages\":{}}}"
+        ),
+        json_str(&i.manufacturer),
+        json_str(&i.model),
+        json_str(&i.android),
+        json_str(&i.vendor_os),
+        i.storage.total_kb,
+        i.storage.used_kb,
+        i.storage.free_kb,
+        i.mem_total_kb,
+        i.mem_available_kb,
+        battery,
+        i.packages,
+        i.user_packages,
+    )
+}
+
+fn installed_bloat(sh: &impl Shell) -> String {
+    let items: Vec<String> = bloat::find_installed(&device::packages(sh))
+        .into_iter()
+        .map(|b| {
+            format!(
+                "{{\"package\":{},\"description\":{},\"category\":{}}}",
+                json_str(b.package),
+                json_str(b.description),
+                json_str(category_name(b.category))
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+fn large_files(sh: &impl Shell, min_mb: u64) -> String {
+    let items: Vec<String> = actions::large_files(sh, min_mb)
+        .into_iter()
+        .map(|f| format!("{{\"sizeKb\":{},\"path\":{}}}", f.size_kb, json_str(&f.path)))
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+/// Runs the action named by `args` and returns the JSON response.
+fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
+    match args {
+        ["version"] => ok(json_str(env!("CARGO_PKG_VERSION"))),
+        ["info"] => ok(device_info(sh)),
+        ["clear-cache"] => ok(actions::clear_app_cache(sh).to_string()),
+        ["clean-junk"] => ok(actions::clean_junk(sh).to_string()),
+        ["kill"] => {
+            actions::kill_background(sh);
+            ok("null")
+        }
+        ["optimize"] => from_result(actions::optimize_apps(sh)),
+        ["anim-get"] => ok(json_str(&actions::animation_scale(sh))),
+        ["anim-set", scale] => from_result(actions::set_animation_scale(sh, scale)),
+        ["bloat"] => ok(installed_bloat(sh)),
+        ["uninstall", pkg] => from_result(actions::uninstall_for_user(sh, pkg)),
+        ["restore", pkg] => from_result(actions::restore(sh, pkg)),
+        ["large", mb] => match mb.parse::<u64>() {
+            Ok(mb) if mb > 0 => ok(large_files(sh, mb)),
+            _ => err(format!("invalid size: {mb}")),
+        },
+        _ => err(USAGE),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let response = dispatch(&LocalShell, &args);
+    println!("{response}");
+    if response.starts_with("{\"ok\":true") {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// Answers commands by prefix and records what ran.
+    #[derive(Default)]
+    struct FakeShell {
+        responses: Vec<(&'static str, &'static str)>,
+        log: RefCell<Vec<String>>,
+    }
+
+    impl Shell for FakeShell {
+        fn run(&self, cmd: &str) -> String {
+            self.log.borrow_mut().push(cmd.to_string());
+            self.responses
+                .iter()
+                .find(|(k, _)| cmd.starts_with(k))
+                .map(|(_, v)| v.to_string())
+                .unwrap_or_default()
+        }
+    }
+
+    #[test]
+    fn escapes_json() {
+        assert_eq!(json_str("a\"b\\c\nd\u{1}"), "\"a\\\"b\\\\c\\nd\\u0001\"");
+        assert_eq!(json_str("Música"), "\"Música\"");
+    }
+
+    #[test]
+    fn unknown_command_is_an_error() {
+        let sh = FakeShell::default();
+        assert!(dispatch(&sh, &[]).starts_with("{\"ok\":false"));
+        assert!(dispatch(&sh, &["large", "abc"]).starts_with("{\"ok\":false"));
+    }
+
+    #[test]
+    fn lists_installed_bloat() {
+        let sh = FakeShell {
+            responses: vec![(
+                "pm list packages --user 0",
+                "package:com.miui.msa.global\npackage:x.y\n",
+            )],
+            ..Default::default()
+        };
+        assert_eq!(
+            dispatch(&sh, &["bloat"]),
+            "{\"ok\":true,\"data\":[{\"package\":\"com.miui.msa.global\",\
+             \"description\":\"MSA: sistema de anuncios de MIUI\",\"category\":\"xiaomi\"}]}"
+        );
+    }
+
+    #[test]
+    fn uninstall_reports_success_and_rejects_injection() {
+        let sh = FakeShell {
+            responses: vec![("pm uninstall -k --user 0 a.b", "Success\n")],
+            ..Default::default()
+        };
+        assert_eq!(
+            dispatch(&sh, &["uninstall", "a.b"]),
+            "{\"ok\":true,\"data\":null}"
+        );
+        assert!(dispatch(&sh, &["uninstall", "a.b;reboot"]).starts_with("{\"ok\":false"));
+        assert_eq!(
+            sh.log.borrow().len(),
+            1,
+            "the injected command must never reach the shell"
+        );
+    }
+}

@@ -7,8 +7,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Android app (`android/`): Jetpack Compose UI that runs the Rust core on the phone through a Shizuku user service.
-- `ffi` crate with JNI bindings (JSON results, panics never cross the FFI boundary).
+- Android app (`android/`): Jetpack Compose UI that runs the Rust core on the phone through Shizuku.
+- `agent` crate: `droidsweep-agent`, an on-device executable with a JSON protocol, run as the shell user
+  via `Shizuku.newProcess` (Shizuku user services crash on HyperOS 3 / Android 16).
 - `LocalShell`: runs commands with the local `sh`, for code already running with shell privileges.
 - CI job that builds, tests and lints the Android app and uploads the debug APK.
 

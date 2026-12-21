@@ -1,0 +1,84 @@
+package io.github.andresfelipe077.droidsweep.core
+
+import android.content.Context
+import java.io.File
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import org.json.JSONObject
+import rikka.shizuku.Shizuku
+
+/** The agent ran but reported an error (e.g. permission denied by the ROM). */
+class AgentException(message: String) : Exception(message)
+
+/** Shizuku is not reachable anymore (stopped, or the phone rebooted). */
+class AgentUnavailableException(cause: Throwable) : Exception(cause)
+
+/**
+ * Runs `droidsweep-agent` (the Rust core, shipped as `libdroidsweep_agent.so`)
+ * through Shizuku as the shell user, and decodes its JSON responses.
+ *
+ * All methods block: call them from a background thread.
+ */
+class Agent(context: Context) {
+
+    private val binary = File(context.applicationInfo.nativeLibraryDir, "libdroidsweep_agent.so").absolutePath
+
+    fun deviceInfo(): DeviceInfo = DeviceInfo.fromJson(call("info"))
+    fun clearAppCache(): Long = call("clear-cache").toLong()
+    fun cleanJunk(): Long = call("clean-junk").toLong()
+    fun killBackground() { call("kill") }
+    fun optimizeApps() { call("optimize") }
+    fun animationScale(): String = call("anim-get")
+    fun setAnimationScale(scale: String) { call("anim-set", scale) }
+    fun installedBloat(): List<BloatApp> = BloatApp.listFromJson(call("bloat"))
+    fun uninstall(packageName: String) { call("uninstall", packageName) }
+    fun restore(packageName: String) { call("restore", packageName) }
+    fun largeFiles(minMb: Int): List<LargeFile> = LargeFile.listFromJson(call("large", minMb.toString()))
+
+    /** Runs one agent command and returns the `data` field as text (JSON for objects/arrays). */
+    private fun call(vararg args: String): String {
+        val output = execute(arrayOf(binary, *args))
+        return parseResponse(output)
+    }
+
+    private fun execute(command: Array<String>): String {
+        val process = try {
+            newProcess.invoke(null, command, null, null) as Process
+        } catch (e: InvocationTargetException) {
+            throw AgentUnavailableException(e.targetException ?: e)
+        } catch (e: IllegalStateException) {
+            throw AgentUnavailableException(e)
+        }
+        return try {
+            val stdout = process.inputStream.bufferedReader().use { it.readText() }
+            val stderr = process.errorStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            stdout.ifBlank { throw AgentException(stderr.ifBlank { "sin respuesta del agente" }.trim()) }
+        } finally {
+            process.destroy()
+        }
+    }
+
+    companion object {
+        /**
+         * `Shizuku.newProcess` is private since API 13 in favour of user services,
+         * but user services fail to start on some ROMs (e.g. HyperOS 3 / Android 16),
+         * while plain processes work everywhere.
+         */
+        private val newProcess: Method by lazy {
+            Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java,
+            ).apply { isAccessible = true }
+        }
+
+        /** Decodes `{"ok":true,"data":…}` / `{"ok":false,"error":"…"}`. */
+        fun parseResponse(output: String): String {
+            val json = JSONObject(output.trim().lineSequence().last())
+            if (!json.getBoolean("ok")) throw AgentException(json.optString("error", "error desconocido"))
+            return json.get("data").toString()
+        }
+    }
+}

@@ -77,8 +77,8 @@ To restore one manually: `adb shell cmd package install-existing <package>`.
 
 The app runs the **same Rust core** on the phone. Android does not let a normal
 app clear other apps' caches or remove preinstalled apps, so droidsweep uses
-[Shizuku](https://shizuku.rikka.app/): it starts a small service with the
-`shell` UID — the same powers as `adb shell` — and the Rust code runs inside it.
+[Shizuku](https://shizuku.rikka.app/) to run the Rust core as a small executable
+(`droidsweep-agent`) with the `shell` UID — the same powers as `adb shell`.
 
 **On the phone**
 1. Install [Shizuku](https://shizuku.rikka.app/download/) and start it, either with
@@ -94,16 +94,19 @@ app clear other apps' caches or remove preinstalled apps, so droidsweep uses
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 cargo install cargo-ndk
 cd android
-./gradlew assembleDebug          # also compiles the Rust core with cargo-ndk
+./gradlew assembleDebug          # also compiles droidsweep-agent with cargo-ndk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ```
-UI process (Compose)  ──AIDL──▶  Shizuku user service (uid shell)
-MainViewModel                    DroidsweepUserService
-                                   └─JNI─▶ libdroidsweep_ffi.so (ffi/)
-                                             └─▶ droidsweep core + LocalShell
+Compose UI ─▶ MainViewModel ─▶ Agent ──Shizuku.newProcess──▶ droidsweep-agent (uid shell)
+                                 ▲                              └─▶ droidsweep core + LocalShell
+                                 └──────── JSON on stdout ◀──────┘
 ```
+
+The agent is packaged as `lib/<abi>/libdroidsweep_agent.so` so Android extracts it
+to `nativeLibraryDir`. Shizuku *user services* are not used on purpose: they fail
+to start on some ROMs (e.g. HyperOS 3 / Android 16), while plain processes work everywhere.
 
 ## Architecture
 
@@ -116,7 +119,7 @@ src/                  core library + CLI
 ├── bloat.rs      bloatware catalogue
 ├── registry.rs   removed-apps registry
 └── main.rs       CLI / interactive menu (the only part that does user I/O)
-ffi/                  JNI bindings (cdylib) used by the Android app
+agent/                droidsweep-agent: on-device executable with a JSON protocol
 android/              Android app (Kotlin, Jetpack Compose, Shizuku)
 ```
 

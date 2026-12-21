@@ -1,4 +1,4 @@
-# JNI: Rust looks these methods up by name.
--keep class io.github.andresfelipe077.droidsweep.core.NativeCore { native <methods>; }
-# Shizuku instantiates the user service by reflection.
--keep class io.github.andresfelipe077.droidsweep.service.DroidsweepUserService { <init>(...); }
+# Shizuku.newProcess is private in the Shizuku API and called through reflection.
+-keepclassmembers class rikka.shizuku.Shizuku {
+    private static rikka.shizuku.ShizukuRemoteProcess newProcess(java.lang.String[], java.lang.String[], java.lang.String);
+}

@@ -1,12 +1,13 @@
 package io.github.andresfelipe077.droidsweep.ui
 
 import android.app.Application
-import android.os.RemoteException
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.andresfelipe077.droidsweep.IDroidsweepService
 import io.github.andresfelipe077.droidsweep.R
+import io.github.andresfelipe077.droidsweep.core.Agent
+import io.github.andresfelipe077.droidsweep.core.AgentException
+import io.github.andresfelipe077.droidsweep.core.AgentUnavailableException
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
 import io.github.andresfelipe077.droidsweep.core.LargeFile
@@ -23,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class UiState(
-    val shizuku: ShizukuState = ShizukuState.Connecting,
+    val shizuku: ShizukuState = ShizukuState.Checking,
     val device: DeviceInfo? = null,
     /** Text of the running task, or null when idle. */
     val busy: String? = null,
@@ -42,6 +43,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val connection = ShizukuConnection(app)
     private val removedStore = RemovedAppsStore(app)
+    private val shellAgent = Agent(app)
 
     private val _state = MutableStateFlow(UiState(removed = removedStore.all()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -62,32 +64,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
-    fun refreshDevice() = run(R.string.busy_working, silent = true) { service ->
-        val info = DeviceInfo.fromJson(service.deviceInfo())
-        val scale = service.animationScale()
+    fun refreshDevice() = run(R.string.busy_working, silent = true) { agent ->
+        val info = agent.deviceInfo()
+        val scale = agent.animationScale()
         _state.update { it.copy(device = info, animationScale = scale) }
         null
     }
 
-    fun quickClean() = run(R.string.busy_cleaning) { service ->
-        val freed = service.clearAppCache().coerceAtLeast(0) + service.cleanJunk().coerceAtLeast(0)
-        service.killBackground()
-        reloadDevice(service)
+    fun quickClean() = run(R.string.busy_cleaning) { agent ->
+        val freed = agent.clearAppCache() + agent.cleanJunk()
+        agent.killBackground()
+        reloadDevice(agent)
         string(R.string.result_cleaned, humanKb(freed))
     }
 
-    fun optimize() = run(R.string.busy_optimizing) { service ->
-        service.optimizeApps().ifEmpty { string(R.string.result_optimized) }
+    fun optimize() = run(R.string.busy_optimizing) { agent ->
+        agent.optimizeApps()
+        string(R.string.result_optimized)
     }
 
-    fun setAnimationScale(scale: String) = run(R.string.busy_working) { service ->
-        val error = service.setAnimationScale(scale)
-        _state.update { it.copy(animationScale = service.animationScale()) }
-        error.ifEmpty { string(R.string.result_animations, "$scale×") }
+    fun setAnimationScale(scale: String) = run(R.string.busy_working) { agent ->
+        agent.setAnimationScale(scale)
+        _state.update { it.copy(animationScale = agent.animationScale()) }
+        string(R.string.result_animations, "$scale×")
     }
 
-    fun scanBloat() = run(R.string.busy_scanning) { service ->
-        val apps = BloatApp.listFromJson(service.installedBloat())
+    fun scanBloat() = run(R.string.busy_scanning) { agent ->
+        val apps = agent.installedBloat()
         _state.update { s -> s.copy(bloat = apps, selected = s.selected.filter { p -> apps.any { it.packageName == p } }.toSet()) }
         null
     }
@@ -100,66 +103,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         s.copy(selected = if (select) s.bloat.orEmpty().map { it.packageName }.toSet() else emptySet())
     }
 
-    fun removeSelected() = run(R.string.busy_working) { service ->
+    fun removeSelected() = run(R.string.busy_working) { agent ->
         val targets = _state.value.selected.toList()
         var ok = 0
         targets.forEach { pkg ->
-            if (service.uninstall(pkg).isEmpty()) {
+            val removed = try {
+                agent.uninstall(pkg)
+                true
+            } catch (_: AgentException) {
+                false
+            }
+            if (removed) {
                 removedStore.add(pkg)
                 ok++
             }
         }
-        val apps = BloatApp.listFromJson(service.installedBloat())
+        val apps = agent.installedBloat()
         _state.update { it.copy(bloat = apps, selected = emptySet(), removed = removedStore.all()) }
-        reloadDevice(service)
+        reloadDevice(agent)
         val failed = targets.size - ok
         if (failed == 0) string(R.string.result_removed, ok) else string(R.string.result_removed_partial, ok, failed)
     }
 
-    fun restore(packageName: String) = run(R.string.busy_working) { service ->
-        val error = service.restore(packageName)
-        if (error.isEmpty()) {
-            removedStore.remove(packageName)
-            val apps = BloatApp.listFromJson(service.installedBloat())
-            _state.update { it.copy(removed = removedStore.all(), bloat = apps) }
-            string(R.string.result_restored, packageName)
-        } else {
-            string(R.string.error_generic, error)
-        }
+    fun restore(packageName: String) = run(R.string.busy_working) { agent ->
+        agent.restore(packageName)
+        removedStore.remove(packageName)
+        val apps = agent.installedBloat()
+        _state.update { it.copy(removed = removedStore.all(), bloat = apps) }
+        string(R.string.result_restored, packageName)
     }
 
-    fun scanLargeFiles() = run(R.string.busy_scanning) { service ->
-        _state.update { it.copy(largeFiles = LargeFile.listFromJson(service.largeFiles(100))) }
+    fun scanLargeFiles() = run(R.string.busy_scanning) { agent ->
+        _state.update { it.copy(largeFiles = agent.largeFiles(100)) }
         null
     }
 
     // ───────────────────────── helpers ─────────────────────────
 
-    private fun reloadDevice(service: IDroidsweepService) {
-        val info = DeviceInfo.fromJson(service.deviceInfo())
+    private fun reloadDevice(agent: Agent) {
+        val info = agent.deviceInfo()
         _state.update { it.copy(device = info) }
     }
 
     private fun string(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
 
     /**
-     * Runs [block] on a background thread with the connected service.
+     * Runs [block] on a background thread with the agent, once Shizuku is ready.
      * [block] returns the message to show, or null for none. Only one task runs at a time.
      */
     private fun run(
         @StringRes busyText: Int,
         silent: Boolean = false,
-        block: suspend (IDroidsweepService) -> String?,
+        block: suspend (Agent) -> String?,
     ) {
-        val service = (_state.value.shizuku as? ShizukuState.Ready)?.service ?: return
-        if (_state.value.busy != null) return
+        if (_state.value.shizuku != ShizukuState.Ready || _state.value.busy != null) return
         viewModelScope.launch {
             if (!silent) _state.update { it.copy(busy = string(busyText)) }
             val message = withContext(Dispatchers.IO) {
                 try {
-                    block(service)
-                } catch (e: RemoteException) {
-                    connection.refresh()
+                    block(shellAgent)
+                } catch (e: AgentException) {
+                    string(R.string.error_generic, e.message.orEmpty())
+                } catch (_: AgentUnavailableException) {
+                    withContext(Dispatchers.Main) { connection.refresh() }
                     string(R.string.error_connection)
                 } catch (e: Exception) {
                     string(R.string.error_generic, e.message ?: e.javaClass.simpleName)

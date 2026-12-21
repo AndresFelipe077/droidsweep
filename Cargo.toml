@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "ffi"]
+members = [".", "agent"]
 resolver = "2"
 
 [package]

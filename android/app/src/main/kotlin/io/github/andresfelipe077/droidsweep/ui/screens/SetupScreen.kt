@@ -65,7 +65,7 @@ fun SetupScreen(
                 Text(stringResource(text), style = MaterialTheme.typography.titleMedium)
                 Button(onClick = onRequestPermission) { Text(stringResource(R.string.setup_grant)) }
             }
-            ShizukuState.Connecting, is ShizukuState.Ready -> {
+            ShizukuState.Checking, ShizukuState.Ready -> {
                 CircularProgressIndicator()
                 Text(stringResource(R.string.setup_connecting))
             }

@@ -1,0 +1,15 @@
+[package]
+name = "droidsweep-agent"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "On-device agent: runs droidsweep actions as the shell user and prints JSON (used by the Android app through Shizuku)"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "droidsweep-agent"
+path = "src/main.rs"
+
+[dependencies]
+droidsweep = { path = ".." }

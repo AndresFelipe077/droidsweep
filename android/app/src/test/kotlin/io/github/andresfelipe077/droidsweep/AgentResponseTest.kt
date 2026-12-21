@@ -1,0 +1,47 @@
+package io.github.andresfelipe077.droidsweep
+
+import io.github.andresfelipe077.droidsweep.core.Agent
+import io.github.andresfelipe077.droidsweep.core.AgentException
+import io.github.andresfelipe077.droidsweep.core.BloatApp
+import io.github.andresfelipe077.droidsweep.core.BloatCategory
+import io.github.andresfelipe077.droidsweep.core.DeviceInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class AgentResponseTest {
+
+    @Test
+    fun returnsDataAsText() {
+        assertEquals("0.5", Agent.parseResponse("""{"ok":true,"data":"0.5"}"""))
+        assertEquals("1234", Agent.parseResponse("""{"ok":true,"data":1234}""" + "\n"))
+        assertEquals("null", Agent.parseResponse("""{"ok":true,"data":null}"""))
+    }
+
+    @Test
+    fun throwsAgentErrors() {
+        val e = assertThrows(AgentException::class.java) {
+            Agent.parseResponse("""{"ok":false,"error":"el teléfono denegó la operación"}""")
+        }
+        assertEquals("el teléfono denegó la operación", e.message)
+    }
+
+    @Test
+    fun decodesDeviceInfoAndBloat() {
+        val info = DeviceInfo.fromJson(
+            Agent.parseResponse(
+                """{"ok":true,"data":{"manufacturer":"Xiaomi","model":"Redmi 14C","android":"16",""" +
+                    """"vendorOs":"OS3.0","storageTotalKb":100,"storageUsedKb":40,"storageFreeKb":60,""" +
+                    """"memTotalKb":10,"memAvailableKb":5,"batteryPercent":null,"packages":2,"userPackages":1}}""",
+            ),
+        )
+        assertEquals("Redmi 14C", info.model)
+        assertEquals(null, info.batteryPercent)
+        assertEquals(0.4f, info.storageUsedFraction, 0.001f)
+
+        val bloat = BloatApp.listFromJson(
+            Agent.parseResponse("""{"ok":true,"data":[{"package":"a.b","description":"X","category":"third_party"}]}"""),
+        )
+        assertEquals(BloatCategory.THIRD_PARTY, bloat.single().category)
+    }
+}

@@ -42,13 +42,12 @@ android {
 
     buildFeatures {
         compose = true
-        aidl = true
         buildConfig = true
     }
 
     packaging {
-        // The Shizuku user service loads the Rust library with System.loadLibrary from
-        // nativeLibraryDir, so native libraries must be extracted on install.
+        // droidsweep-agent is executed from nativeLibraryDir, so native libraries
+        // must be extracted on install instead of staying inside the APK.
         jniLibs.useLegacyPackaging = true
     }
 
@@ -59,37 +58,54 @@ android {
     }
 }
 
-// ───────────── Rust core (../ffi) compiled with cargo-ndk ─────────────
+// ───────────── Rust agent (../agent) compiled with cargo-ndk ─────────────
+// The agent is an executable, shipped as lib<name>.so so Android extracts it to
+// nativeLibraryDir, where Shizuku can execute it as the shell user.
 
 val repoRoot: File = rootDir.parentFile
 val rustJniLibs = layout.buildDirectory.dir("rustJniLibs")
+val abiTargets = mapOf(
+    "arm64-v8a" to "aarch64-linux-android",
+    "armeabi-v7a" to "armv7-linux-androideabi",
+    "x86_64" to "x86_64-linux-android",
+)
 
-/** cargo from PATH or from the default rustup location. */
+/** cargo from the default rustup location, or from PATH. */
 fun findCargo(): String {
-    val home = System.getProperty("user.home")
-    val rustup = File(home, ".cargo/bin/cargo")
+    val rustup = File(System.getProperty("user.home"), ".cargo/bin/cargo")
     return if (rustup.canExecute()) rustup.absolutePath else "cargo"
 }
 
-val buildRust = tasks.register<Exec>("buildRust") {
+val buildRustAgent = tasks.register<Exec>("buildRustAgent") {
     group = "build"
-    description = "Builds the droidsweep Rust core for Android with cargo-ndk."
+    description = "Builds droidsweep-agent for every Android ABI with cargo-ndk."
     workingDir = repoRoot
-    inputs.files(fileTree(repoRoot) { include("src/**", "ffi/src/**", "Cargo.toml", "ffi/Cargo.toml", "Cargo.lock") })
-    outputs.dir(rustJniLibs)
+    inputs.files(fileTree(repoRoot) { include("src/**", "agent/src/**", "Cargo.toml", "agent/Cargo.toml", "Cargo.lock") })
+    outputs.files(abiTargets.values.map { File(repoRoot, "target/$it/release/droidsweep-agent") })
     val cargo = findCargo()
     environment("ANDROID_NDK_HOME", androidComponents.sdkComponents.ndkDirectory.get().asFile.absolutePath)
     environment("PATH", File(cargo).parent + File.pathSeparator + System.getenv("PATH"))
     commandLine(
-        cargo, "ndk",
-        "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64",
-        "--platform", "26",
-        "-o", rustJniLibs.get().asFile.absolutePath,
-        "build", "--release", "-p", "droidsweep-ffi",
+        listOf(cargo, "ndk") +
+            abiTargets.keys.flatMap { listOf("-t", it) } +
+            listOf("--platform", "26", "build", "--release", "-p", "droidsweep-agent"),
     )
 }
 
-tasks.named("preBuild") { dependsOn(buildRust) }
+val copyRustAgent = tasks.register<Sync>("copyRustAgent") {
+    group = "build"
+    description = "Packages droidsweep-agent as libdroidsweep_agent.so for each ABI."
+    dependsOn(buildRustAgent)
+    into(rustJniLibs)
+    abiTargets.forEach { (abi, target) ->
+        from(File(repoRoot, "target/$target/release/droidsweep-agent")) {
+            into(abi)
+            rename { "libdroidsweep_agent.so" }
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(copyRustAgent) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
@@ -104,4 +120,6 @@ dependencies {
     implementation(libs.shizuku.provider)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    // Real org.json for JVM unit tests (android.jar only ships stubs).
+    testImplementation(libs.org.json)
 }
