@@ -34,6 +34,9 @@ Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. N
 | 🚫 **Debloat** | Detects ~80 known ad, telemetry and preinstalled apps and lets you pick which to remove |
 | ↩️ **Restore** | Brings back any removed app |
 | 📂 **Large files** | Lists files over 100 MB so you can decide what to delete (read-only) |
+| 🔋 **Battery report** | Battery health and temperature, and which apps drained the most since the last charge (foreground vs background) |
+| 💤 **Background limits** | Restrict apps from running in the background (Android's "Restricted" battery mode + standby bucket) |
+| 🧊 **Freeze apps** | Disable apps you rarely use: no RAM or battery use, data kept, one tap to unfreeze |
 
 ### Safe by design
 
@@ -42,6 +45,8 @@ Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. N
 - Only caches and temporary files are deleted — **never** photos, downloads,
   the trash folder or app data.
 - Package names are validated before reaching the shell.
+- Essential apps are never restricted or frozen: launcher, keyboard, SMS/phone/assistant
+  role holders, clock (alarms), Google Play services/Store/WebView, Shizuku and droidsweep itself.
 
 ## Install
 
@@ -67,6 +72,8 @@ droidsweep animaciones 0.5     # faster animations
 droidsweep bloat               # pick bloatware to remove
 droidsweep restaurar           # restore removed apps
 droidsweep grandes             # list files > 100 MB
+droidsweep bateria             # battery health + top consumers
+droidsweep apps                # limit background / freeze apps
 droidsweep info                # device summary
 ```
 
@@ -117,6 +124,8 @@ src/                  core library + CLI
 ├── device.rs     model, storage, RAM, battery, packages
 ├── actions.rs    clean, optimize, animations, debloat, restore, large files
 ├── bloat.rs      bloatware catalogue
+├── battery.rs    battery health + per-app consumption (batterystats)
+├── apps.rs       app usage, background restriction, freezing
 ├── registry.rs   removed-apps registry
 └── main.rs       CLI / interactive menu (the only part that does user I/O)
 agent/                droidsweep-agent: on-device executable with a JSON protocol

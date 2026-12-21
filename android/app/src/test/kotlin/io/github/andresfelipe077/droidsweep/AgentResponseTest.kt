@@ -2,6 +2,8 @@ package io.github.andresfelipe077.droidsweep
 
 import io.github.andresfelipe077.droidsweep.core.Agent
 import io.github.andresfelipe077.droidsweep.core.AgentException
+import io.github.andresfelipe077.droidsweep.core.AppUsage
+import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.BloatCategory
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
@@ -43,5 +45,23 @@ class AgentResponseTest {
             Agent.parseResponse("""{"ok":true,"data":[{"package":"a.b","description":"X","category":"third_party"}]}"""),
         )
         assertEquals(BloatCategory.THIRD_PARTY, bloat.single().category)
+    }
+
+    @Test
+    fun decodesBatteryReportAndApps() {
+        val report = BatteryReport.fromJson(
+            """{"level":82,"temperatureC":30,"health":"buena","voltageMv":4184,"charging":true,""" +
+                """"capacityMah":5160,"drainMah":1014,"timeOnBattery":"7h 12m",""" +
+                """"apps":[{"package":"com.whatsapp","totalMah":63.8,"foregroundMah":11.7,"backgroundMah":28.84}]}""",
+        )
+        assertEquals(30.0, report.temperatureC!!, 0.001)
+        assertEquals(28.84, report.apps.single().backgroundMah, 0.001)
+
+        val apps = AppUsage.listFromJson(
+            """[{"package":"com.a","daysSinceUse":null,"bucket":"rare","restricted":true,"frozen":false,""" +
+                """"protected":false,"totalMah":1.5,"backgroundMah":0.5}]""",
+        )
+        assertEquals(null, apps.single().daysSinceUse)
+        assertEquals(true, apps.single().restricted)
     }
 }

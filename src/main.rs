@@ -4,6 +4,8 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use droidsweep::actions;
+use droidsweep::apps::{self, AppEntry};
+use droidsweep::battery::BatteryReport;
 use droidsweep::bloat;
 use droidsweep::device::{self, DeviceInfo};
 use droidsweep::format::human_kb;
@@ -36,6 +38,8 @@ Uso:
   droidsweep bloat                 quitar bloatware (interactivo)
   droidsweep restaurar             restaurar apps quitadas
   droidsweep grandes               lista archivos de más de 100 MB
+  droidsweep bateria               informe de batería: salud y apps que más gastan
+  droidsweep apps                  limitar segundo plano y congelar apps
   droidsweep info                  información del teléfono
   droidsweep --version             versión";
 
@@ -313,6 +317,118 @@ fn cmd_large_files(sh: &impl Shell) {
     }
 }
 
+fn cmd_battery(sh: &impl Shell) {
+    step("Leyendo el estado de la batería…");
+    let r = BatteryReport::read(sh);
+    println!();
+    let level = r.level.map_or("?".to_string(), |l| format!("{l}%"));
+    let charging = if r.charging { " (cargando)" } else { "" };
+    println!("  {BOLD}🔋 Batería: {level}{charging}{RESET}");
+    let temp = r.temperature_c.map_or("?".to_string(), |t| format!("{t:.1} °C"));
+    let temp_color = match r.temperature_c {
+        Some(t) if t >= 42.0 => RED,
+        Some(t) if t >= 37.0 => YELLOW,
+        _ => GREEN,
+    };
+    println!(
+        "     Salud: {}   Temperatura: {temp_color}{temp}{RESET}",
+        r.health
+    );
+    if let Some(v) = r.voltage_mv {
+        println!("     Voltaje: {v} mV");
+    }
+    if let (Some(drain), Some(cap)) = (r.drain_mah, r.capacity_mah) {
+        println!(
+            "     Desde la última carga completa: {drain} mAh gastados de {cap} mAh, {} con batería",
+            r.time_on_battery
+        );
+    }
+    let top: Vec<_> = r.apps.iter().filter(|a| a.total_mah >= 1.0).take(12).collect();
+    if top.is_empty() {
+        println!("\n  {GRAY}Aún no hay datos de consumo por app (se reinician al cargar al 100%).{RESET}");
+        return;
+    }
+    println!("\n  {BOLD}Apps que más gastan desde la última carga{RESET}  {GRAY}(mAh total · en segundo plano){RESET}\n");
+    for a in top {
+        let bg_color = if a.background_mah >= 20.0 { YELLOW } else { GRAY };
+        println!(
+            "  {:>7.1}  {bg_color}{:>6.1} 2º plano{RESET}  {}",
+            a.total_mah, a.background_mah, a.package
+        );
+    }
+    println!("\n{GRAY}Consejo: limita en segundo plano las que gastan mucho sin que las uses (droidsweep apps).{RESET}");
+}
+
+fn describe_use(days: Option<u32>) -> String {
+    match days {
+        None => "sin uso registrado".to_string(),
+        Some(0) => "hoy".to_string(),
+        Some(1) => "ayer".to_string(),
+        Some(d) => format!("hace {d} días"),
+    }
+}
+
+fn print_apps(list: &[AppEntry]) {
+    println!("\n  {GRAY}#   estado        último uso            2º plano  paquete{RESET}");
+    for (i, a) in list.iter().enumerate() {
+        let state = if a.frozen {
+            format!("{YELLOW}congelada{RESET}  ")
+        } else if a.restricted {
+            format!("{CYAN}limitada{RESET}   ")
+        } else if a.protected {
+            format!("{GRAY}protegida{RESET}  ")
+        } else {
+            "normal     ".to_string()
+        };
+        println!(
+            "  {:>2}) {state}  {:<20}  {:>6.1}  {}",
+            i + 1,
+            describe_use(a.days_since_use),
+            a.background_mah,
+            a.package
+        );
+    }
+}
+
+fn cmd_apps(sh: &impl Shell) {
+    loop {
+        step("Analizando tus apps (uso, consumo y estado)…");
+        let list = apps::list(sh);
+        if list.is_empty() {
+            done("No encontré apps instaladas por ti.");
+            return;
+        }
+        print_apps(&list);
+        println!("\n{GRAY}Limitar: la app funciona al abrirla, pero no corre en segundo plano (puede retrasar sus notificaciones).");
+        println!("Congelar: desaparece y no gasta nada hasta que la descongeles; conserva sus datos.{RESET}");
+        println!("\n  l) Limitar segundo plano   p) Permitir segundo plano   c) Congelar   d) Descongelar   Enter) Salir");
+        let (action, label) = match ask("> ").to_lowercase().as_str() {
+            "l" => ("limit", "limitar"),
+            "p" => ("allow", "permitir"),
+            "c" => ("freeze", "congelar"),
+            "d" => ("unfreeze", "descongelar"),
+            _ => return,
+        };
+        let chosen = parse_selection(
+            &ask(&format!("¿Qué apps quieres {label}? (ej: 1,3,5-8): ")),
+            list.len(),
+        );
+        for a in chosen.into_iter().map(|i| &list[i]) {
+            let result = match action {
+                "limit" => apps::set_background_restricted(sh, &a.package, true),
+                "allow" => apps::set_background_restricted(sh, &a.package, false),
+                "freeze" => apps::set_frozen(sh, &a.package, true),
+                _ => apps::set_frozen(sh, &a.package, false),
+            };
+            match result {
+                Ok(()) => done(&a.package),
+                Err(e) => fail(&format!("{}: {e}", a.package)),
+            }
+        }
+        println!();
+    }
+}
+
 fn interactive(sh: &AdbShell) {
     show_info(sh);
     loop {
@@ -326,6 +442,8 @@ fn interactive(sh: &AdbShell) {
         println!("  7) Quitar bloatware / anuncios");
         println!("  8) Restaurar apps quitadas");
         println!("  9) Ver archivos grandes");
+        println!("  b) 🔋 Informe de batería");
+        println!("  a) Limitar / congelar apps");
         println!("  i) Info del teléfono");
         println!("  r) Reiniciar teléfono");
         println!("  0) Salir");
@@ -344,6 +462,8 @@ fn interactive(sh: &AdbShell) {
             "7" => cmd_debloat(sh),
             "8" => cmd_restore(sh),
             "9" => cmd_large_files(sh),
+            "b" => cmd_battery(sh),
+            "a" => cmd_apps(sh),
             "i" => show_info(sh),
             "r" => {
                 if confirm("¿Reiniciar el teléfono ahora?") {
@@ -397,6 +517,8 @@ fn main() -> ExitCode {
         Some("bloat") => cmd_debloat(&sh),
         Some("restaurar") => cmd_restore(&sh),
         Some("grandes") => cmd_large_files(&sh),
+        Some("bateria" | "batería") => cmd_battery(&sh),
+        Some("apps") => cmd_apps(&sh),
         Some("info") => show_info(&sh),
         Some(other) => {
             eprintln!("Comando desconocido: {other}\n\n{HELP}");

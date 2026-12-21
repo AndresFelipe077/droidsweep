@@ -10,12 +10,15 @@
 use std::process::ExitCode;
 
 use droidsweep::actions;
+use droidsweep::apps;
+use droidsweep::battery::BatteryReport;
 use droidsweep::bloat::{self, Category};
 use droidsweep::device::{self, DeviceInfo};
 use droidsweep::shell::{LocalShell, Shell};
 
 const USAGE: &str = "usage: droidsweep-agent <info|clear-cache|clean-junk|kill|optimize|anim-get|\
-anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|version>";
+anim-set SCALE|bloat|uninstall PKG|restore PKG|large MIN_MB|battery|apps|restrict PKG on/off|\
+freeze PKG on/off|version>";
 
 // ───────────────────────── JSON helpers ─────────────────────────
 
@@ -112,6 +115,75 @@ fn large_files(sh: &impl Shell, min_mb: u64) -> String {
     format!("[{}]", items.join(","))
 }
 
+fn opt_num<T: std::fmt::Display>(v: Option<T>) -> String {
+    v.map_or("null".to_string(), |v| v.to_string())
+}
+
+fn battery_report(sh: &impl Shell) -> String {
+    let r = BatteryReport::read(sh);
+    let apps: Vec<String> = r
+        .apps
+        .iter()
+        .filter(|a| a.total_mah >= 0.1)
+        .take(30)
+        .map(|a| {
+            format!(
+                "{{\"package\":{},\"totalMah\":{:.2},\"foregroundMah\":{:.2},\"backgroundMah\":{:.2}}}",
+                json_str(&a.package),
+                a.total_mah,
+                a.foreground_mah,
+                a.background_mah
+            )
+        })
+        .collect();
+    format!(
+        concat!(
+            "{{\"level\":{},\"temperatureC\":{},\"health\":{},\"voltageMv\":{},\"charging\":{},",
+            "\"capacityMah\":{},\"drainMah\":{},\"timeOnBattery\":{},\"apps\":[{}]}}"
+        ),
+        opt_num(r.level),
+        opt_num(r.temperature_c),
+        json_str(&r.health),
+        opt_num(r.voltage_mv),
+        r.charging,
+        opt_num(r.capacity_mah),
+        opt_num(r.drain_mah),
+        json_str(&r.time_on_battery),
+        apps.join(",")
+    )
+}
+
+fn app_list(sh: &impl Shell) -> String {
+    let items: Vec<String> = apps::list(sh)
+        .into_iter()
+        .map(|a| {
+            format!(
+                concat!(
+                    "{{\"package\":{},\"daysSinceUse\":{},\"bucket\":{},\"restricted\":{},",
+                    "\"frozen\":{},\"protected\":{},\"totalMah\":{:.2},\"backgroundMah\":{:.2}}}"
+                ),
+                json_str(&a.package),
+                opt_num(a.days_since_use),
+                json_str(a.bucket.name()),
+                a.restricted,
+                a.frozen,
+                a.protected,
+                a.total_mah,
+                a.background_mah
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
+}
+
+fn on_off(value: &str) -> Option<bool> {
+    match value {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
 /// Runs the action named by `args` and returns the JSON response.
 fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
     match args {
@@ -132,6 +204,16 @@ fn dispatch(sh: &impl Shell, args: &[&str]) -> String {
         ["large", mb] => match mb.parse::<u64>() {
             Ok(mb) if mb > 0 => ok(large_files(sh, mb)),
             _ => err(format!("invalid size: {mb}")),
+        },
+        ["battery"] => ok(battery_report(sh)),
+        ["apps"] => ok(app_list(sh)),
+        ["restrict", pkg, value] => match on_off(value) {
+            Some(on) => from_result(apps::set_background_restricted(sh, pkg, on)),
+            None => err(USAGE),
+        },
+        ["freeze", pkg, value] => match on_off(value) {
+            Some(on) => from_result(apps::set_frozen(sh, pkg, on)),
+            None => err(USAGE),
         },
         _ => err(USAGE),
     }
@@ -170,6 +252,14 @@ mod tests {
                 .map(|(_, v)| v.to_string())
                 .unwrap_or_default()
         }
+    }
+
+    #[test]
+    fn restrict_and_freeze_need_on_or_off() {
+        let sh = FakeShell::default();
+        assert!(dispatch(&sh, &["restrict", "a.b", "maybe"]).starts_with("{\"ok\":false"));
+        assert!(dispatch(&sh, &["freeze", "a.b"]).starts_with("{\"ok\":false"));
+        assert!(sh.log.borrow().is_empty());
     }
 
     #[test]

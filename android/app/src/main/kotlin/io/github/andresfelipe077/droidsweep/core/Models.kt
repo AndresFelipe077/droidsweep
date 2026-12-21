@@ -68,6 +68,72 @@ data class LargeFile(val sizeKb: Long, val path: String) {
     }
 }
 
+data class AppPower(val packageName: String, val totalMah: Double, val foregroundMah: Double, val backgroundMah: Double)
+
+data class BatteryReport(
+    val level: Int?,
+    val temperatureC: Double?,
+    val health: String,
+    val voltageMv: Int?,
+    val charging: Boolean,
+    val capacityMah: Int?,
+    val drainMah: Int?,
+    val timeOnBattery: String,
+    val apps: List<AppPower>,
+) {
+    companion object {
+        fun fromJson(json: String): BatteryReport = JSONObject(json).run {
+            BatteryReport(
+                level = optIntOrNull("level"),
+                temperatureC = if (isNull("temperatureC")) null else getDouble("temperatureC"),
+                health = getString("health"),
+                voltageMv = optIntOrNull("voltageMv"),
+                charging = getBoolean("charging"),
+                capacityMah = optIntOrNull("capacityMah"),
+                drainMah = optIntOrNull("drainMah"),
+                timeOnBattery = getString("timeOnBattery"),
+                apps = getJSONArray("apps").objects().map {
+                    AppPower(
+                        packageName = it.getString("package"),
+                        totalMah = it.getDouble("totalMah"),
+                        foregroundMah = it.getDouble("foregroundMah"),
+                        backgroundMah = it.getDouble("backgroundMah"),
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** A user-installed app with its usage, background state and consumption. */
+data class AppUsage(
+    val packageName: String,
+    val daysSinceUse: Int?,
+    val bucket: String,
+    val restricted: Boolean,
+    val frozen: Boolean,
+    val protected: Boolean,
+    val totalMah: Double,
+    val backgroundMah: Double,
+) {
+    companion object {
+        fun listFromJson(json: String): List<AppUsage> = JSONArray(json).objects().map {
+            AppUsage(
+                packageName = it.getString("package"),
+                daysSinceUse = it.optIntOrNull("daysSinceUse"),
+                bucket = it.getString("bucket"),
+                restricted = it.getBoolean("restricted"),
+                frozen = it.getBoolean("frozen"),
+                protected = it.getBoolean("protected"),
+                totalMah = it.getDouble("totalMah"),
+                backgroundMah = it.getDouble("backgroundMah"),
+            )
+        }
+    }
+}
+
+private fun JSONObject.optIntOrNull(name: String): Int? = if (isNull(name)) null else getInt(name)
+
 private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
 
 /** Formats KiB like the CLI does (1024-based). */

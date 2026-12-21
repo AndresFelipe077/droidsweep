@@ -8,6 +8,9 @@ import io.github.andresfelipe077.droidsweep.R
 import io.github.andresfelipe077.droidsweep.core.Agent
 import io.github.andresfelipe077.droidsweep.core.AgentException
 import io.github.andresfelipe077.droidsweep.core.AgentUnavailableException
+import io.github.andresfelipe077.droidsweep.core.AppLabels
+import io.github.andresfelipe077.droidsweep.core.AppUsage
+import io.github.andresfelipe077.droidsweep.core.BatteryReport
 import io.github.andresfelipe077.droidsweep.core.BloatApp
 import io.github.andresfelipe077.droidsweep.core.DeviceInfo
 import io.github.andresfelipe077.droidsweep.core.LargeFile
@@ -37,6 +40,10 @@ data class UiState(
     val removed: List<String> = emptyList(),
     /** null = not scanned yet. */
     val largeFiles: List<LargeFile>? = null,
+    /** null = not loaded yet. */
+    val battery: BatteryReport? = null,
+    /** null = not loaded yet. */
+    val apps: List<AppUsage>? = null,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -44,6 +51,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val connection = ShizukuConnection(app)
     private val removedStore = RemovedAppsStore(app)
     private val shellAgent = Agent(app)
+    val labels = AppLabels(app)
 
     private val _state = MutableStateFlow(UiState(removed = removedStore.all()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -136,6 +144,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun scanLargeFiles() = run(R.string.busy_scanning) { agent ->
         _state.update { it.copy(largeFiles = agent.largeFiles(100)) }
         null
+    }
+
+    fun loadEnergy() = run(R.string.busy_analyzing) { agent ->
+        val report = agent.batteryReport()
+        val apps = agent.apps()
+        // Resolve names off the main thread so the list can be sorted and searched by label.
+        apps.forEach { labels.label(it.packageName) }
+        _state.update { it.copy(battery = report, apps = apps) }
+        null
+    }
+
+    fun setBackgroundRestricted(packageName: String, restricted: Boolean) = run(R.string.busy_working) { agent ->
+        agent.setBackgroundRestricted(packageName, restricted)
+        _state.update { it.copy(apps = agent.apps()) }
+        val text = if (restricted) R.string.result_restricted else R.string.result_unrestricted
+        string(text, labels.label(packageName))
+    }
+
+    fun setFrozen(packageName: String, frozen: Boolean) = run(R.string.busy_working) { agent ->
+        agent.setFrozen(packageName, frozen)
+        _state.update { it.copy(apps = agent.apps()) }
+        val text = if (frozen) R.string.result_frozen else R.string.result_unfrozen
+        string(text, labels.label(packageName))
     }
 
     // ───────────────────────── helpers ─────────────────────────

@@ -4,6 +4,7 @@
 
     <!-- Navigation -->
     <string name="tab_home">Inicio</string>
+    <string name="tab_battery">Batería</string>
     <string name="tab_apps">Apps</string>
     <string name="tab_files">Archivos</string>
 
@@ -65,17 +66,53 @@
     <string name="files_none">No hay archivos de más de 100 MB.</string>
     <string name="files_total">%1$d archivos · %2$s</string>
 
+    <!-- Battery -->
+    <string name="battery_title">Batería %1$d%%</string>
+    <string name="battery_charging">cargando</string>
+    <string name="battery_health">Salud: %1$s</string>
+    <string name="battery_temperature">Temperatura: %1$.1f °C</string>
+    <string name="battery_since_charge">Desde la última carga completa: %1$d de %2$d mAh gastados en %3$s con batería.</string>
+    <string name="battery_top_title">Lo que más gasta</string>
+    <string name="battery_top_desc">Consumo desde la última carga completa. La parte en segundo plano es lo que puedes ahorrar limitando la app.</string>
+    <string name="battery_no_data">Aún no hay datos de consumo: se reinician al cargar al 100%.</string>
+    <string name="mah_total_bg">%1$.1f mAh · %2$.1f en 2º plano</string>
+    <string name="refresh">Actualizar</string>
+    <string name="your_apps">Tus apps</string>
+    <string name="your_apps_desc">Limitar: la app funciona al abrirla, pero no se ejecuta en segundo plano (sus notificaciones pueden llegar con retraso). Congelar: desaparece y no gasta nada hasta que la descongeles; conserva sus datos.</string>
+    <string name="filter_waste">Gastan en 2º plano</string>
+    <string name="filter_unused">Sin usar 30+ días</string>
+    <string name="filter_changed">Limitadas o congeladas</string>
+    <string name="filter_all">Todas</string>
+    <string name="filter_empty">Ninguna app en este filtro.</string>
+    <string name="used_never">sin uso registrado</string>
+    <string name="used_today">usada hoy</string>
+    <string name="used_yesterday">usada ayer</string>
+    <string name="used_days_ago">hace %1$d días</string>
+    <string name="state_restricted">limitada</string>
+    <string name="state_frozen">congelada</string>
+    <string name="state_protected">protegida</string>
+    <string name="background_label">2º plano</string>
+    <string name="freeze">Congelar</string>
+    <string name="unfreeze">Descongelar</string>
+    <string name="freeze_confirm_title">¿Congelar %1$s?</string>
+    <string name="freeze_confirm_text">Desaparecerá del inicio y no recibirá notificaciones hasta que la descongeles aquí. Sus datos se conservan.</string>
+
     <!-- Results -->
     <string name="busy_cleaning">Limpiando…</string>
     <string name="busy_optimizing">Optimizando apps… puede tardar varios minutos</string>
     <string name="busy_scanning">Buscando…</string>
     <string name="busy_working">Trabajando…</string>
+    <string name="busy_analyzing">Analizando batería y apps…</string>
     <string name="result_cleaned">Listo: %1$s liberados</string>
     <string name="result_optimized">Apps optimizadas</string>
     <string name="result_animations">Animaciones a %1$s</string>
     <string name="result_removed">%1$d apps quitadas</string>
     <string name="result_removed_partial">%1$d apps quitadas, %2$d fallaron</string>
     <string name="result_restored">%1$s restaurada</string>
+    <string name="result_restricted">%1$s ya no se ejecutará en segundo plano</string>
+    <string name="result_unrestricted">%1$s puede volver a ejecutarse en segundo plano</string>
+    <string name="result_frozen">%1$s congelada</string>
+    <string name="result_unfrozen">%1$s descongelada</string>
     <string name="error_generic">Error: %1$s</string>
     <string name="error_connection">Se perdió la conexión con Shizuku</string>
 </resources>

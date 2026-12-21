@@ -138,7 +138,7 @@ pub fn large_files(sh: &impl Shell, min_mb: u64) -> Vec<LargeFile> {
 }
 
 /// Guards against shell injection: package names are `[A-Za-z0-9_.]` only.
-fn check_package_name(package: &str) -> Result<()> {
+pub(crate) fn check_package_name(package: &str) -> Result<()> {
     let valid = !package.is_empty()
         && package
             .chars()

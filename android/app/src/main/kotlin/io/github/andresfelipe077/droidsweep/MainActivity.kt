@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.andresfelipe077.droidsweep.shizuku.ShizukuState
 import io.github.andresfelipe077.droidsweep.ui.MainViewModel
 import io.github.andresfelipe077.droidsweep.ui.screens.AppsScreen
+import io.github.andresfelipe077.droidsweep.ui.screens.BatteryScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.FilesScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.HomeScreen
 import io.github.andresfelipe077.droidsweep.ui.screens.SetupScreen
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class Tab(val label: Int, val emoji: String) {
     HOME(R.string.tab_home, "🏠"),
+    BATTERY(R.string.tab_battery, "🔋"),
     APPS(R.string.tab_apps, "📦"),
     FILES(R.string.tab_files, "📂"),
 }
@@ -115,6 +117,13 @@ private fun DroidsweepApp(viewModel: MainViewModel) {
                         onQuickClean = viewModel::quickClean,
                         onOptimize = viewModel::optimize,
                         onAnimationScale = viewModel::setAnimationScale,
+                    )
+                    Tab.BATTERY -> BatteryScreen(
+                        state = state,
+                        labels = viewModel.labels,
+                        onLoad = viewModel::loadEnergy,
+                        onRestrict = viewModel::setBackgroundRestricted,
+                        onFreeze = viewModel::setFrozen,
                     )
                     Tab.APPS -> AppsScreen(
                         state = state,

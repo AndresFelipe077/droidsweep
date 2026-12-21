@@ -34,6 +34,14 @@ class Agent(context: Context) {
     fun uninstall(packageName: String) { call("uninstall", packageName) }
     fun restore(packageName: String) { call("restore", packageName) }
     fun largeFiles(minMb: Int): List<LargeFile> = LargeFile.listFromJson(call("large", minMb.toString()))
+    fun batteryReport(): BatteryReport = BatteryReport.fromJson(call("battery"))
+    fun apps(): List<AppUsage> = AppUsage.listFromJson(call("apps"))
+    fun setBackgroundRestricted(packageName: String, restricted: Boolean) {
+        call("restrict", packageName, if (restricted) "on" else "off")
+    }
+    fun setFrozen(packageName: String, frozen: Boolean) {
+        call("freeze", packageName, if (frozen) "on" else "off")
+    }
 
     /** Runs one agent command and returns the `data` field as text (JSON for objects/arrays). */
     private fun call(vararg args: String): String {

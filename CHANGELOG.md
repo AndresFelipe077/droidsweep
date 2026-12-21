@@ -13,6 +13,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `LocalShell`: runs commands with the local `sh`, for code already running with shell privileges.
 - CI job that builds, tests and lints the Android app and uploads the debug APK.
 
+- Battery report (CLI `bateria`, app "Batería" tab): health, temperature, drain since last charge and
+  per-app consumption split into foreground and background.
+- Background limits and app freezing (CLI `apps`, app "Batería" tab), with last-use info and
+  protection for essential apps (launcher, keyboard, telephony roles, clock, Google platform, Shizuku).
+
 ### Fixed
 - Package queries now target user 0 explicitly, so devices with a work profile or second space no longer fail.
 

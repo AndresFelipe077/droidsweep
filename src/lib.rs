@@ -13,6 +13,8 @@
 //!   the trash folder or app data.
 
 pub mod actions;
+pub mod apps;
+pub mod battery;
 pub mod bloat;
 pub mod device;
 pub mod error;

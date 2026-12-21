@@ -4,6 +4,11 @@
     <!-- Needed to detect whether the Shizuku app is installed (Android 11+ package visibility). -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- Names and icons of the apps shown in the Battery tab (apps with a launcher icon). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
