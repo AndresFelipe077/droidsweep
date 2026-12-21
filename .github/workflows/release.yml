@@ -1,0 +1,146 @@
+name: Release
+
+# Publishing a release: bump the version (Cargo.toml, agent/Cargo.toml, android versionName/Code),
+# move the CHANGELOG entries under the new version, then push a tag `vX.Y.Z`.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Tag must match Cargo.toml, the agent and the Android app
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          cargo_v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          agent_v=$(grep -m1 '^version' agent/Cargo.toml | cut -d'"' -f2)
+          app_v=$(grep -m1 'versionName' android/app/build.gradle.kts | cut -d'"' -f2)
+          echo "tag=$tag cargo=$cargo_v agent=$agent_v app=$app_v"
+          if [ "$tag" != "$cargo_v" ] || [ "$tag" != "$agent_v" ] || [ "$tag" != "$app_v" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the versions in the repository"
+            exit 1
+          fi
+          grep -q "^## \[$tag\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no [$tag] section"; exit 1; }
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+  cli:
+    name: cli (${{ matrix.asset }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bin: target/release/droidsweep
+            asset: droidsweep-linux-x86_64
+          - os: macos-latest
+            bin: target/release/droidsweep
+            asset: droidsweep-macos-arm64
+          - os: windows-latest
+            bin: target/release/droidsweep.exe
+            asset: droidsweep-windows-x86_64.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Rename
+        shell: bash
+        run: mkdir dist && cp "${{ matrix.bin }}" "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  apk:
+    name: android apk
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret for $name: add the ANDROID_* secrets (see CONTRIBUTING.md)"
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.2 ndk;28.2.13676358 build-tools;36.0.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --locked
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          DROIDSWEEP_KEYSTORE: ${{ runner.temp }}/release.jks
+          DROIDSWEEP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DROIDSWEEP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DROIDSWEEP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease testDebugUnitTest --console=plain
+      - name: Verify it is not signed with a debug key
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
+          echo "$certs"
+          if echo "$certs" | grep -q "CN=Android Debug"; then
+            echo "::error::The release APK is signed with the debug key"
+            exit 1
+          fi
+          mkdir dist && cp "$apk" "dist/droidsweep-${{ needs.version.outputs.version }}.apk"
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: dist/*.apk
+
+  publish:
+    name: publish release
+    needs: [version, cli, apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release notes
+        run: |
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS && cd ..
+          v="${{ needs.version.outputs.version }}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## \[/ {exit} f' CHANGELOG.md > notes.md
+          cat notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: droidsweep ${{ needs.version.outputs.version }}
+          body_path: notes.md
+          files: dist/*

@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 ### Added
 - Android app (`android/`): Jetpack Compose UI that runs the Rust core on the phone through Shizuku.
 - `agent` crate: `droidsweep-agent`, an on-device executable with a JSON protocol, run as the shell user

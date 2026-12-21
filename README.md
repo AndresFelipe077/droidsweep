@@ -58,7 +58,11 @@ Built with Xiaomi / Redmi / POCO (MIUI & HyperOS) in mind, works on any brand. N
 
 ## Install
 
-Requirements: [ADB](https://developer.android.com/tools/releases/platform-tools)
+**Prebuilt downloads** are on the [Releases page](https://github.com/AndresFelipe077/droidsweep/releases/latest):
+`droidsweep-<version>.apk` for the phone, and the CLI for Linux, macOS (Apple silicon) and Windows,
+with `SHA256SUMS` to verify them.
+
+To build the CLI yourself you need [ADB](https://developer.android.com/tools/releases/platform-tools)
 (`sudo dnf install android-tools` · `sudo apt install adb` · `brew install android-platform-tools`)
 and a [Rust toolchain](https://rustup.rs).
 
@@ -103,6 +107,8 @@ app clear other apps' caches or remove preinstalled apps, so droidsweep uses
 (`droidsweep-agent`) with the `shell` UID — the same powers as `adb shell`.
 
 **On the phone**
+0. Download `droidsweep-<version>.apk` from [Releases](https://github.com/AndresFelipe077/droidsweep/releases/latest)
+   and install it.
 1. Install [Shizuku](https://shizuku.rikka.app/download/) and start it, either with
    *Wireless debugging* (Android 11+, no computer needed) or once over USB with the
    `adb shell …` command shown in Shizuku under *Start via ADB* — or simply `droidsweep shizuku`.
@@ -162,11 +168,12 @@ independent of *how* commands reach the phone. Tests use a mock shell.
 ## Roadmap
 
 - [x] **On-device app** with Shizuku (`android/`).
-- [ ] Signed release APK published in GitHub Releases.
-- [ ] Home-screen widget / quick settings tile for one-tap cleaning.
+- [x] Signed release APK published in GitHub Releases.
+- [x] Quick settings tile for one-tap cleaning.
+- [ ] Home-screen widget.
 - [ ] English UI / i18n.
 - [ ] Wireless ADB pairing from the CLI (`adb pair`).
-- [ ] Prebuilt binaries in GitHub Releases.
+- [x] Prebuilt binaries in GitHub Releases.
 - [ ] Per-brand bloatware profiles loaded from a data file.
 
 ## Contributing
